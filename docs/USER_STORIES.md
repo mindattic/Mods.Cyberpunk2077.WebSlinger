@@ -77,8 +77,10 @@ _Nothing recorded yet._
 | C2WS-T41 | 2026-11-01 | fix | closed | lastShotPath default landed outside the swing table in C2WS-T34; move it into swing | 7a58ba5 |
 | C2WS-T42 | 2026-11-01 | chore | closed | Rebuild dist zip after the Spider-Man 2 alignment batch (T30, T32-T36, T41, T27) | b92e59d |
 | C2WS-T43 | 2026-11-02 | chore | closed | Release v1.0.0: bump WebSlinger.version to 1.0.0, rebuild dist/WebSlinger-1.0.0.zip replacing the 0.1.0 zip, tag v1.0.0 | c0f74e7 |
-| C2WS-T44 | 2026-11-02 | docs | open | Adopt MindAttic.Agency docs-site pipeline, publish README to GitHub Pages (HOUSE-LAW-14) | — |
+| C2WS-T44 | 2026-11-02 | docs | closed | Adopt MindAttic.Agency docs-site pipeline, publish README to GitHub Pages (HOUSE-LAW-14) | — |
 | C2WS-T45 | 2026-11-02 | fix | closed | Bughunt sweep, two passes: find and fix real bugs across tracked source (user request 2026-11-02) | — |
 | C2WS-T46 | 2026-11-02 | fix | closed | Fix the open items the 2026-11-02 bughunt left for decision (debug window only with CET overlay open, rebuild dist zip) | — |
 | C2WS-T47 | 2026-11-03 | fix | closed | Debug window stays hidden after 'Reload all mods' with the CET overlay open: overlayOpen starts false and onOverlayOpen never fires; seed it from the live overlay state (as ShootDodge C2SD-T33) | — |
 | C2WS-T48 | 2026-11-10 | chore | closed | Crash recovery: commit the command-catalog sync (.agent/commands/*.md) and regenerated docs/USER_STORIES.md left uncommitted by the session crash | — |
+| C2WS-T49 | 2026-11-10 | chore | closed | Adopt the shared docs-site pipeline: turn on GitHub Pages | — |
+| C2WS-T50 | 2026-11-17 | docs | closed | Update USER_STORIES.md | — |
