@@ -70,10 +70,10 @@ _Nothing recorded yet._
 | C2WS-T34 | 2026-11-01 | feature | closed | Auto-anchor fallback: crosshair on open sky attaches above and ahead along travel direction (SM2 alignment) | 2e8d6c1 |
 | C2WS-T35 | 2026-11-01 | feature | closed | Timed swing boost: tap near the bottom of the arc launches forward faster, else plain release (SM2 alignment) | 94b6dd8 |
 | C2WS-T36 | 2026-11-01 | feature | closed | Speed-scaled camera FOV while swinging, eased and always restored (SM2 alignment) | bbe4edb |
-| C2WS-T37 | 2026-11-01 | feature | open | Web zip: mid-air dash forward on a quick double web for sharp turns between swings (SM2, future) | — |
-| C2WS-T38 | 2026-11-01 | feature | open | Dive: point down to dive and gain speed, then turn it into a faster swing (SM2, future) | — |
-| C2WS-T39 | 2026-11-01 | feature | open | Web wings: glide while slowly losing height, swing to regain it (SM2, future) | — |
-| C2WS-T40 | 2026-11-01 | feature | open | Corner whip: web wraps a building corner to swing sharply around it (SM2, future) | — |
+| C2WS-T37 | 2026-11-01 | feature | wont-do | Web zip: mid-air dash forward on a quick double web for sharp turns between swings (SM2, future) | portfolio reset: SM2 extra marked future, out of scope for 1.x on Nexus |
+| C2WS-T38 | 2026-11-01 | feature | wont-do | Dive: point down to dive and gain speed, then turn it into a faster swing (SM2, future) | portfolio reset: SM2 extra marked future, out of scope for 1.x on Nexus |
+| C2WS-T39 | 2026-11-01 | feature | wont-do | Web wings: glide while slowly losing height, swing to regain it (SM2, future) | portfolio reset: SM2 extra marked future, out of scope for 1.x on Nexus |
+| C2WS-T40 | 2026-11-01 | feature | wont-do | Corner whip: web wraps a building corner to swing sharply around it (SM2, future) | portfolio reset: SM2 extra marked future, out of scope for 1.x on Nexus |
 | C2WS-T41 | 2026-11-01 | fix | closed | lastShotPath default landed outside the swing table in C2WS-T34; move it into swing | 7a58ba5 |
 | C2WS-T42 | 2026-11-01 | chore | closed | Rebuild dist zip after the Spider-Man 2 alignment batch (T30, T32-T36, T41, T27) | b92e59d |
 | C2WS-T43 | 2026-11-02 | chore | closed | Release v1.0.0: bump WebSlinger.version to 1.0.0, rebuild dist/WebSlinger-1.0.0.zip replacing the 0.1.0 zip, tag v1.0.0 | c0f74e7 |
@@ -84,3 +84,12 @@ _Nothing recorded yet._
 | C2WS-T48 | 2026-11-10 | chore | closed | Crash recovery: commit the command-catalog sync (.agent/commands/*.md) and regenerated docs/USER_STORIES.md left uncommitted by the session crash | — |
 | C2WS-T49 | 2026-11-10 | chore | closed | Adopt the shared docs-site pipeline: turn on GitHub Pages | — |
 | C2WS-T50 | 2026-11-17 | docs | closed | Update USER_STORIES.md | — |
+| C2WS-T51 | 2026-11-24 | fix | wont-do | Hunt the whole repo for real bugs with no time limit and fix every confirmed one | portfolio reset: open-ended bughunt loop; real bugs get their own fix tickets |
+| C2WS-T52 | 2026-11-27 | feature | open | The reported head-on wall-latch bug fixed | — |
+| C2WS-T53 | 2026-11-27 | feature | open | Jumping head-on into a wall latches V on and enters CLIMBING | — |
+| C2WS-T54 | 2026-11-27 | feature | open | Nexus page text, images, publish pipeline and the uploaded file | — |
+| C2WS-T55 | 2026-11-27 | feature | open | Page text, README status and page images for the Nexus upload | — |
+| C2WS-T56 | 2026-11-27 | feature | open | nexus.json, the auto-publish workflow and the live upload | — |
+| C2WS-T57 | 2026-11-27 | docs | open | Write docs/NEXUS_PAGE.md modelled on Mods.Cyberpunk2077.ShootDodge (name, version, changelog, summary, tags, requirements CET only, install, AI disclosure, BBCode description) and replace the stale README Status and Planned mechanics sections with what 1.0.0 ships | — |
+| C2WS-T58 | 2026-11-27 | docs | open | Make assets/Logo.png and assets/Header.png for the Nexus page and list the in-game screenshots to take in docs/NEXUS_PAGE.md Images | — |
+| C2WS-T59 | 2026-11-27 | chore | open | Once the owner has created the Nexus page: add nexus.json (modId, fileId) and .github/workflows/publish.yml as in Mods.RogueTrader.Overwatch, rebuild the zip with tools/package.ps1, cut the GitHub release and confirm the file is live | — |
