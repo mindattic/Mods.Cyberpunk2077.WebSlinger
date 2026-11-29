@@ -1,0 +1,63 @@
+{
+  "$schema": "https://raw.githubusercontent.com/mindattic/MindAttic.Agency/main/shared/brochure/brochure.schema.json",
+  "name": "WebSlinger",
+  "kind": "mod",
+  "tagline": "Swing through Night City like it's Spider-Man 2.",
+  "summary": "WebSlinger is a Cyber Engine Tweaks mod for Cyberpunk 2077 that gives V Spider-Man 2 style traversal: tap jump to shoot a web and swing, wall-run, wall-jump between facing walls, and latch onto and climb building faces.",
+  "pitchTitle": "Night City was built for this",
+  "pitch": [
+    "Cyberpunk 2077 has some of the best vertical city in games, and V mostly sees it from the pavement. WebSlinger turns the skyline into a route: point at a building, tap jump, and a web pulls you in before the pendulum swing takes over.",
+    "There is nothing to bind. Every move rides on the game's own Jump. Mid-air, tap to shoot a web exactly where you are looking; tap again to let go with your momentum; tap once more for the next web. Near a wall, the same button wall-runs along it or latches you on to climb, and from either you can wall-jump, chaining between two facing walls.",
+    "The swing is tuned for the feel of Spider-Man 2 rather than the game's grapple: a timed boost when you release at the bottom of the arc, a fallback that finds an anchor above and ahead when your aim misses, a field of view that widens with speed, and a swing line drawn from V's hand.",
+    "It is plain Lua on top of Cyber Engine Tweaks, with no redscript, RED4ext, TweakXL, ArchiveXL or Codeware required, and it stores nothing in your save."
+  ],
+  "audience": [
+    { "title": "Cyberpunk 2077 explorers", "text": "See Night City from the rooftops and cross districts without a car." },
+    { "title": "Spider-Man fans", "text": "Web-swing, wall-run and wall-jump modelled on Spider-Man 2's traversal, in a different city." },
+    { "title": "Players who keep a light mod list", "text": "One Lua mod with a single requirement, Cyber Engine Tweaks, and a clean uninstall." }
+  ],
+  "features": [
+    { "title": "Tap-jump web-sling", "text": "Mid-air, tap jump and the web attaches where your crosshair points, tugs you toward it, then swings you on an elastic pendulum." },
+    { "title": "Release with momentum", "text": "Tap jump again at any point in the swing to let go and carry your speed. Tap once more mid-air to shoot the next web." },
+    { "title": "Timed swing boost", "text": "Release near the bottom of the arc for extra horizontal speed and lift, as in Spider-Man 2's swing jump." },
+    { "title": "Auto-anchor assist", "text": "When every aimed ray misses, a fan of rays above and ahead of your travel finds something to swing from." },
+    { "title": "Wall-run", "text": "Jump beside a wall, or hit one at speed mid-swing, and V runs along it, keeping her momentum." },
+    { "title": "Wall-climb", "text": "Jump into a wall head-on and V latches on and climbs it, strafing along the face. No cyberware is required." },
+    { "title": "Chained wall-jumps", "text": "Jump off a climb or wall-run with an outward and upward launch, and chain between two facing walls." },
+    { "title": "Camera that sells the speed", "text": "An eased wall-run tilt, an impact shake and FOV punch on latches and jumps, and a field of view that widens with swing speed." },
+    { "title": "Debug overlay", "text": "A WebSlinger window in the CET overlay switches the mod on and shows what each mechanic is doing." }
+  ],
+  "stepsTitle": "From install to rooftop",
+  "steps": [
+    { "title": "Install Cyber Engine Tweaks", "text": "It runs the whole mod. Start the game once so it creates its folders." },
+    { "title": "Add WebSlinger", "text": "Install `WebSlinger-<version>.zip` with Vortex, or extract it into the game folder so the mod lands under CET's `mods/WebSlinger/`." },
+    { "title": "Switch it on", "text": "Open the CET overlay, find the **WebSlinger** window and tick **Enabled**. It starts disabled each session." },
+    { "title": "Jump", "text": "Mid-air, look at a building and tap jump. Near a wall, jump to run or climb." }
+  ],
+  "quickstart": {
+    "title": "Package it from source",
+    "text": "There is no compile step. This builds the Vortex-ready zip from the git-tracked Lua files.",
+    "lang": "powershell",
+    "code": "git clone https://github.com/mindattic/Mods.Cyberpunk2077.WebSlinger.git\ncd Mods.Cyberpunk2077.WebSlinger\npowershell -ExecutionPolicy Bypass -File tools/package.ps1"
+  },
+  "stack": ["Lua", "Cyber Engine Tweaks", "Cyberpunk 2077", "Vortex"],
+  "ecosystem": {
+    "title": "One of the MindAttic game mods",
+    "text": "WebSlinger sits alongside ShootDodge, the other MindAttic Cyberpunk 2077 mod, and the studio's GTFO and MechWarrior 5 work. Each is built from its own repo and released on its own.",
+    "related": [
+      { "name": "Mods.Cyberpunk2077.ShootDodge", "text": "Max Payne shoot-dodge for V" },
+      { "name": "Mods.MechWarrior5.SaveEditor", "text": "Save editor for MechWarrior 5" },
+      { "name": "Mods.GTFO.EZ", "text": "Easy-mode co-op for GTFO" }
+    ]
+  },
+  "status": {
+    "stage": "In development",
+    "headline": "1.0.0 is built; the Nexus release is next",
+    "text": [
+      "Version 1.0.0 is packaged in the repo with the tap-jump web, pendulum swing, auto-anchor, timed boost and speed FOV, plus wall-run, wall-jump and climb. Much of it is still waiting on an in-game check.",
+      "Before the Nexus release, one reported traversal bug, latching onto a wall head-on, gets fixed, and the mod gets its Nexus page. Web zip, dive, web wings and corner whip are future extras."
+    ],
+    "milestone": "WebSlinger 1.x on Nexus, working: swing, wall-run, wall-jump and climb confirmed in game, the head-on latch fixed, and the file live on Nexus Mods."
+  },
+  "callToAction": "Take V up to the rooftops"
+}
