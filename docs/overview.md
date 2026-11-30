@@ -21,6 +21,12 @@ mechanics and [`docs/USER_STORIES.md`](docs/USER_STORIES.md) for the ticket log.
 - **Web-sling** — firing a cable anchor at a nearby structure and reeling in a swing arc,
   mirroring *Spider-Man 2*'s web-swing feel rather than CP77's existing grapple hook.
 
+## Scope
+
+The complete mod, every move built and still to build, is written down in [`SPEC.md`](SPEC.md). The current
+finish line, WebSlinger 1.x on Nexus, is in [`RELEASE.md`](RELEASE.md); after it, 2.0 adds the rest of
+Spider-Man 2's moves (web zip, dive, web wings, corner whip) and finishes the mod.
+
 ## Target platform
 
 - Cyberpunk 2077 (patch/version TBD, pinned once implementation starts)

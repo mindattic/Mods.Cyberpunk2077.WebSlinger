@@ -31,10 +31,13 @@ wall-run, wall-jump and Mantis Blades wall-climb.
 | 900 | C2WS-T52 Traversal fixes | The reported head-on wall-latch bug fixed | C2WS-T53 Head-on wall latch (990) |
 | 800 | C2WS-T54 Nexus release | Page text, images and the uploaded file | C2WS-T55 Nexus page (890), C2WS-T56 Nexus publish (880) |
 
+After this milestone: MS-155 "WebSlinger 2.0: the full Spider-Man 2 move set", epic C2WS-T77 (700). The whole
+product, built and to build, is in `docs/SPEC.md`.
+
 ## 5. Out of scope (not before this milestone)
-- Web zip, dive, web wings, corner whip (C2WS-T37 to C2WS-T40) — Spider-Man 2 extras, marked "future".
-- A RED4ext native plugin — CET Lua is enough for everything shipped.
-- Open-ended "exhaustive bughunt" passes.
+- Web zip, dive, web wings, corner whip — scheduled for MS-155 (C2WS-T71..T74), not this milestone.
+- Permanent rejections (RED4ext plugin, Monowire mesh, new bindings, open-ended bughunts) are on the spec's
+  "Never in the product" list.
 
 ## 6. Current verified state
 - 1.0.0 released in the repo (`dist/WebSlinger-1.0.0.zip`, C2WS-T43) with the tap-jump web, pendulum swing,
@@ -45,3 +48,4 @@ wall-run, wall-jump and Mantis Blades wall-climb.
 ## 7. Decision record
 - 2026-11-27 — charter drafted from README/DESIGN/tickets; Legion vote: Approve, 7/7 answering, Plurality quorum, no dissent.
 - Triage: 6 open → wont-do 5 (C2WS-T37..T40 SM2 future extras, C2WS-T51 bughunt), kept 1 (C2WS-T27); 3 new tasks (C2WS-T57 NEXUS_PAGE.md, C2WS-T58 page images, C2WS-T59 publish).
+- 2026-11-30 — MAT-T360 consolidation: 9 open → done 0, superseded 0, wont-do 0, kept 9; spec: built 23, active 4, next milestones 5 stories (MS-155).
