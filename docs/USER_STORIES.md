@@ -85,7 +85,7 @@ _Nothing recorded yet._
 | C2WS-T49 | 2026-11-10 | chore | closed | Adopt the shared docs-site pipeline: turn on GitHub Pages | — |
 | C2WS-T50 | 2026-11-17 | docs | closed | Update USER_STORIES.md | — |
 | C2WS-T51 | 2026-11-24 | fix | wont-do | Hunt the whole repo for real bugs with no time limit and fix every confirmed one | portfolio reset: open-ended bughunt loop; real bugs get their own fix tickets |
-| C2WS-T52 | 2026-11-27 | feature | open | The reported head-on wall-latch bug fixed | — |
+| C2WS-T52 | 2026-11-27 | feature | open | Wall traversal works as the docs describe: jumping head-on into a wall latches V on and starts climbing | — |
 | C2WS-T53 | 2026-11-27 | feature | open | Jumping head-on into a wall latches V on and enters CLIMBING | — |
 | C2WS-T54 | 2026-11-27 | feature | open | Nexus page text, images, publish pipeline and the uploaded file | — |
 | C2WS-T55 | 2026-11-27 | feature | open | Page text, README status and page images for the Nexus upload | — |

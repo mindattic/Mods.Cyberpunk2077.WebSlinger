@@ -10,6 +10,8 @@ status: living
 > in the tree. `docs/RELEASE.md` says which part of this the current milestone delivers.
 
 ## 1. Product definition
+In `docs/ECOSYSTEM.md` (the workspace's source), this repo is a product in the Mods family, a standalone Cyberpunk 2077 mod; no Cyberpunk shared kit exists.
+
 WebSlinger is a Cyber Engine Tweaks (Lua) mod for Cyberpunk 2077 that gives V Marvel's Spider-Man 2 traversal in
 Night City: web-swinging, wall-run, wall-jump and a Mantis Blades wall-climb, all on the game's own Jump, with
 nothing to bind. It is for PC players who want to cross the city by swinging instead of driving. The finished mod
@@ -84,7 +86,7 @@ Wall-run, wall-jump and climb, chained into the swing.
 - **S3.1.2 Peter Parker intro** — C2WS-T17 — built. An overlay intro in Spider-Man's voice explains the moves.
 - **S3.1.3 Release 1.0.0** — C2WS-T43 — built. Evidence: `dist/WebSlinger-1.0.0.zip`, c0f74e7.
 
-### E4. Traversal fixes — C2WS-T52 — MS-83
+### E4. Wall traversal works as described — C2WS-T52 — MS-83
 #### F4.1 Head-on wall latch — C2WS-T53 — MS-83
 - **T4.1.1 Head-on latch reported not working** — C2WS-T27 — MS-83. Given V jumps head-on into a wall, when she
   touches it, then she latches and enters CLIMBING (instrumented in 8c7fc71; needs a live repro log).
@@ -123,6 +125,7 @@ Wall-run, wall-jump and climb, chained into the swing.
 - The zip holds only git-tracked `.lua` under the mod folder, rooted at the game folder (C2WS-LAW-5).
 
 ## 6. Interfaces and dependencies
+- **Platform (per `docs/ECOSYSTEM.md`):** shipping: the Nexus auto-publish workflow (C2WS-T59); the plan: MindAttic.Tickets.
 - Cyber Engine Tweaks: input observers, raycasts, velocity and camera writes, ImGui overlay.
 - Mods.Cyberpunk2077.ShootDodge: the model for `docs/NEXUS_PAGE.md`; Mods.RogueTrader.Overwatch: the model for
   `nexus.json` and the publish workflow.
@@ -137,3 +140,4 @@ Wall-run, wall-jump and climb, chained into the swing.
 | Date | Change to scope | Ticket |
 |---|---|---|
 | 2026-11-30 | Specification written from README, BIBLE, DESIGN, code and the ticket history. The four Spider-Man 2 extras the reset closed as "future" (C2WS-T37..T40) are the finished mod's last milestone, MS-155, under the owner's "design the complete product" direction. | MAT-T400 |
+| 2026-11-30 | MAT-T462 source-to-sea pass: 2 renamed (C2WS-T27, C2WS-T52; the "Traversal fixes" epic reworded as the outcome "Wall traversal works as described"), 0 buckets dissolved, 1 requires added (MS-155 work after the MS-83 Nexus upload), 0 platform re-points | MAT-T474 |
