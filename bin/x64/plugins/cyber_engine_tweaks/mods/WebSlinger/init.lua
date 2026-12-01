@@ -16,51 +16,17 @@
 local Input = require("modules/Input")
 -- C2WS-T82: every read and write of V and her camera (teleport, velocity, tilt, FOV, god mode).
 local PlayerGlue = require("modules/PlayerGlue")
-
--- Traversal states (C2WS-T5). Every mechanic reads and changes the current state only through
--- WebSlinger.state and WebSlinger.SetState; never assign WebSlinger.state directly.
-local States = {
-  NONE = "NONE",
-  CLIMBING = "CLIMBING",
-  WALLRUNNING = "WALLRUNNING",
-  SLINGING = "SLINGING",
-}
-
--- Every state, for building the per-state hook table below.
-local STATE_ORDER = { States.NONE, States.CLIMBING, States.WALLRUNNING, States.SLINGING }
-
--- How many recent transitions the debug panel's transition log keeps (C2WS-T12).
-local TRANSITION_LOG_SIZE = 16
+-- C2WS-T84: one module per behaviour. Stateless helpers are required where they are used; each
+-- behaviour module gets the mod object (below) through its Install.
+local VecMath = require("modules/VecMath")
+local WorldDraw = require("modules/WorldDraw")
+local StateMachine = require("modules/StateMachine")
+local Raycast = require("modules/Raycast")
 
 local WebSlinger = {
   -- C2WS-T16: release version; tools/package.ps1 names dist/WebSlinger-<version>.zip from it.
   version = "1.0.0",
   enabled = false,
-  States = States,
-  state = States.NONE,
-  lastTransition = nil, -- { from, to, clock, wallTime } of the most recent SetState, nil if none yet
-  transitionCount = 0,
-  transitionLog = {},    -- last TRANSITION_LOG_SIZE transitions, oldest first, for the debug panel (C2WS-T12)
-
-  debugRaycast = false,  -- "Debug: show wall raycast" checkbox
-  probeDistance = 3.0,   -- metres the forward wall probe reaches
-  probeHeight = 1.2,     -- metres above V's feet the probe starts (roughly chest height)
-
-  -- Latest probe, written once per onUpdate tick and only read by onDraw.
-  probe = {
-    valid = false,
-    origin = nil,
-    target = nil,
-    hit = false,
-    hitPos = nil,
-    hitNormal = nil,
-  },
-
-  -- Frame-time counters for the debug panel (milliseconds).
-  timing = {
-    frameMs = 0.0,    -- smoothed onUpdate deltaTime
-    raycastMs = 0.0,  -- smoothed cost of the raycast itself
-  },
 
   -- Web-sling (C2WS-T6). True exactly while a rope is attached and the state is SLINGING.
   IsGrappling = false,
@@ -207,8 +173,16 @@ local WebSlinger = {
   },
 }
 
--- Collision groups the probe tests against. Walls are static geometry; terrain covers rock faces.
-local WALL_COLLISION_GROUPS = { "Static", "Terrain" }
+StateMachine.Install(WebSlinger)
+Raycast.Install(WebSlinger)
+
+-- Names the code below still uses from the modules above (C2WS-T84 moves the rest next).
+local States, StateHooks = WebSlinger.States, WebSlinger.StateHooks
+local vec4, lengthOf, normalized, smooth, flatUnit =
+  VecMath.vec4, VecMath.lengthOf, VecMath.normalized, VecMath.smooth, VecMath.flatUnit
+local isGrounded = Raycast.IsGrounded
+local drawWorldPoint = WorldDraw.Point
+
 
 -- Wall-run (C2WS-T9) tunables. Speeds in m/s, times in seconds, distances in metres.
 WebSlinger.wallrun = {
@@ -282,119 +256,6 @@ WebSlinger.wj = {
   lastLanding = "(none yet)",
 }
 
-local function vec4(x, y, z)
-  return Vector4.new(x, y, z, 1.0)
-end
-
-local function lengthOf(v)
-  return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-end
-
-local function normalized(v)
-  local len = lengthOf(v)
-  if len < 1e-6 then return nil end
-  return Vector4.new(v.x / len, v.y / len, v.z / len, 0.0)
-end
-
-local function smooth(previous, sample)
-  return previous + (sample - previous) * 0.1
-end
-
---- Casts a ray against world collision and reports the first wall surface it touches.
--- origin: Vector4 world position the ray starts from.
--- direction: Vector4 direction (need not be normalized).
--- maxDistance: number, metres.
--- Returns hit (bool), hitPos (Vector4 or nil), hitNormal (Vector4 or nil). hitNormal is unit
--- length and always faces back toward the ray origin (away from the wall surface).
-function WebSlinger.ExecuteSmartRaycast(origin, direction, maxDistance)
-  local dir = normalized(direction)
-  if dir == nil or maxDistance == nil or maxDistance <= 0 then
-    return false, nil, nil
-  end
-
-  local target = vec4(
-    origin.x + dir.x * maxDistance,
-    origin.y + dir.y * maxDistance,
-    origin.z + dir.z * maxDistance)
-
-  local queries = Game.GetSpatialQueriesSystem()
-  if queries == nil then return false, nil, nil end
-
-  local bestHit, bestDist = nil, math.huge
-  for _, group in ipairs(WALL_COLLISION_GROUPS) do
-    local ok, trace = queries:SyncRaycastByCollisionGroup(origin, target, group, false, false)
-    if ok and trace ~= nil then
-      local pos = trace.position
-      local dx, dy, dz = pos.x - origin.x, pos.y - origin.y, pos.z - origin.z
-      local dist = dx * dx + dy * dy + dz * dz
-      if dist < bestDist then
-        bestDist, bestHit = dist, trace
-      end
-    end
-  end
-
-  if bestHit == nil then return false, nil, nil end
-
-  local hitPos = vec4(bestHit.position.x, bestHit.position.y, bestHit.position.z)
-  local hitNormal = normalized(bestHit.normal)
-  if hitNormal == nil then
-    -- Degenerate normal from the engine: fall back to facing straight back along the ray.
-    hitNormal = Vector4.new(-dir.x, -dir.y, -dir.z, 0.0)
-  elseif hitNormal.x * dir.x + hitNormal.y * dir.y + hitNormal.z * dir.z > 0 then
-    -- Back-face hit: flip so the normal always points out of the wall, toward the caster.
-    hitNormal = Vector4.new(-hitNormal.x, -hitNormal.y, -hitNormal.z, 0.0)
-  end
-
-  return true, hitPos, hitNormal
-end
-
--- Per-state hook pair. onExit(oldState) runs on the state being left, then onEnter(newState) on
--- the state being entered. Each mechanic below sets its own state's pair; NONE keeps the no-ops.
-local function noop() end
-local StateHooks = {}
-for _, name in ipairs(STATE_ORDER) do
-  StateHooks[name] = { onEnter = noop, onExit = noop }
-end
-WebSlinger.StateHooks = StateHooks
-
---- Moves the traversal state machine to newState.
--- Logs the transition and runs the old state's onExit then the new state's onEnter, each exactly
--- once. Setting the current state again is a no-op (no log, no hooks). Unknown states are
--- rejected with a log line. Returns true if a transition happened.
-function WebSlinger.SetState(newState)
-  if StateHooks[newState] == nil then
-    print("[WebSlinger] SetState: unknown state '" .. tostring(newState) .. "' ignored")
-    return false
-  end
-
-  local oldState = WebSlinger.state
-  if newState == oldState then return false end
-
-  -- Commit the new state before running hooks so a hook that reads WebSlinger.state (or calls
-  -- SetState itself) sees the post-transition value.
-  WebSlinger.state = newState
-  WebSlinger.transitionCount = WebSlinger.transitionCount + 1
-  WebSlinger.lastTransition = {
-    from = oldState,
-    to = newState,
-    clock = os.clock(),
-    wallTime = os.date("%H:%M:%S"),
-  }
-  print(string.format("[WebSlinger] state %s -> %s (#%d)", oldState, newState, WebSlinger.transitionCount))
-
-  -- Re-sling loop log (C2WS-T12): every swing starts from NONE, so the log shows a NONE between
-  -- every two SLINGING entries.
-  local log = WebSlinger.transitionLog
-  log[#log + 1] = string.format("#%d %s %s -> %s", WebSlinger.transitionCount,
-    WebSlinger.lastTransition.wallTime, oldState, newState)
-  if #log > TRANSITION_LOG_SIZE then table.remove(log, 1) end
-
-  local exitHook = StateHooks[oldState] and StateHooks[oldState].onExit
-  if exitHook then exitHook(oldState) end
-  local enterHook = StateHooks[newState].onEnter
-  if enterHook then enterHook(newState) end
-  return true
-end
 
 -- ---------------------------------------------------------------------------------------------
 -- Web-sling (C2WS-T6)
@@ -456,10 +317,6 @@ local function aimHeading(player, blendWithVelocity)
   return hx, hy
 end
 
-local function isGrounded(pos)
-  local hit = WebSlinger.ExecuteSmartRaycast(vec4(pos.x, pos.y, pos.z + 0.3), Vector4.new(0.0, 0.0, -1.0, 0.0), 0.6)
-  return hit
-end
 
 -- Unit 3D direction the crosshair points along (the active camera's forward, pitch included), or
 -- V's facing when the camera system can't be read. nil only if both are degenerate.
@@ -980,12 +837,6 @@ end
 -- pinned to AntiGravityZ. See docs/DESIGN.md.
 -- ---------------------------------------------------------------------------------------------
 
--- Flattens v to z = 0 and normalizes it; nil if it has (almost) no horizontal extent.
-local function flatUnit(v)
-  local len = math.sqrt(v.x * v.x + v.y * v.y)
-  if len < 1e-4 then return nil end
-  return Vector4.new(v.x / len, v.y / len, 0.0, 0.0)
-end
 
 -- V's velocity through her locomotion component, and the camera roll (C2WS-T82: PlayerGlue).
 local setLinearVelocity = PlayerGlue.SetLinearVelocity
@@ -2059,36 +1910,6 @@ local function updateWallJump(dt)
   print("[WebSlinger] wall-jump landing: " .. wj.lastLanding)
 end
 
--- Runs the forward wall probe from V's chest along her horizontal facing. Called once per
--- onUpdate tick, never from onDraw.
-local function updateWallProbe()
-  local probe = WebSlinger.probe
-  local player = Game.GetPlayer()
-  if player == nil then
-    probe.valid = false
-    return
-  end
-
-  local pos = player:GetWorldPosition()
-  local fwd = PlayerGlue.Facing(player)
-  local flat = normalized(Vector4.new(fwd.x, fwd.y, 0.0, 0.0)) or Vector4.new(0.0, 1.0, 0.0, 0.0)
-  local origin = vec4(pos.x, pos.y, pos.z + WebSlinger.probeHeight)
-
-  local started = os.clock()
-  local hit, hitPos, hitNormal = WebSlinger.ExecuteSmartRaycast(origin, flat, WebSlinger.probeDistance)
-  local elapsedMs = (os.clock() - started) * 1000.0
-  WebSlinger.timing.raycastMs = smooth(WebSlinger.timing.raycastMs, elapsedMs)
-
-  probe.valid = true
-  probe.origin = origin
-  probe.target = vec4(
-    origin.x + flat.x * WebSlinger.probeDistance,
-    origin.y + flat.y * WebSlinger.probeDistance,
-    origin.z)
-  probe.hit = hit
-  probe.hitPos = hitPos
-  probe.hitNormal = hitNormal
-end
 
 -- ---------------------------------------------------------------------------------------------
 -- Monowire hand anchor (C2WS-T26), cosmetic only.
@@ -2184,44 +2005,6 @@ local function monowireHandPoint()
   return p or estimate, p ~= nil
 end
 
--- Projects a world point to screen pixels. Returns nil when the point is behind the camera or
--- far off-screen.
-local function worldToScreen(point)
-  return PlayerGlue.WorldToScreen(point, 1.5, true)
-end
-
-local function drawWorldLine(drawList, a, b, color, thickness)
-  local ax, ay = worldToScreen(a)
-  local bx, by = worldToScreen(b)
-  if ax == nil or bx == nil then return end
-  ImGui.ImDrawListAddLine(drawList, ax, ay, bx, by, color, thickness)
-end
-
-local function drawWorldPoint(drawList, p, color, radius)
-  local x, y = worldToScreen(p)
-  if x == nil then return end
-  ImGui.ImDrawListAddCircleFilled(drawList, x, y, radius, color)
-end
-
-local function drawRaycastOverlay()
-  local probe = WebSlinger.probe
-  if not probe.valid then return end
-
-  local drawList = ImGui.GetBackgroundDrawList()
-  local green = ImGui.GetColorU32(0.2, 1.0, 0.2, 1.0)
-  local red = ImGui.GetColorU32(1.0, 0.25, 0.25, 1.0)
-  local yellow = ImGui.GetColorU32(1.0, 0.9, 0.1, 1.0)
-
-  if probe.hit then
-    drawWorldLine(drawList, probe.origin, probe.hitPos, green, 2.0)
-    drawWorldPoint(drawList, probe.hitPos, green, 5.0)
-    local n = probe.hitNormal
-    local normalEnd = vec4(probe.hitPos.x + n.x * 0.5, probe.hitPos.y + n.y * 0.5, probe.hitPos.z + n.z * 0.5)
-    drawWorldLine(drawList, probe.hitPos, normalEnd, yellow, 2.0)
-  else
-    drawWorldLine(drawList, probe.origin, probe.target, red, 2.0)
-  end
-end
 
 -- Projects a world point that is known to be in front of the camera. Unlike worldToScreen it keeps
 -- points far off-screen (ImGui clips the line to the display), so a long cable whose anchor sits
@@ -2439,7 +2222,7 @@ registerForEvent("onUpdate", function(deltaTime)
   end
 
   if WebSlinger.enabled or WebSlinger.debugRaycast then
-    updateWallProbe()
+    Raycast.UpdateProbe()
   else
     WebSlinger.probe.valid = false
   end
@@ -2465,7 +2248,7 @@ end)
 
 registerForEvent("onDraw", function()
   if WebSlinger.debugRaycast then
-    drawRaycastOverlay()
+    Raycast.DrawProbe()
   end
   drawRope()
   drawPeterText()
@@ -2479,41 +2262,9 @@ registerForEvent("onDraw", function()
   -- CET's ImGui.Checkbox returns (value, pressed).
   local changed
   WebSlinger.enabled, changed = ImGui.Checkbox("Enabled", WebSlinger.enabled)
-  ImGui.Text("State: " .. WebSlinger.state)
-  local last = WebSlinger.lastTransition
-  if last then
-    ImGui.Text(string.format("Last transition: %s -> %s at %s (%.1fs ago, #%d)",
-      last.from, last.to, last.wallTime, os.clock() - last.clock, WebSlinger.transitionCount))
-  else
-    ImGui.Text("Last transition: (none yet)")
-  end
+  StateMachine.DrawOverlay()
 
-  -- Re-sling loop verification (C2WS-T12): the recent transitions, newest last. A clean
-  -- swing -> run -> jump -> swing take shows a NONE between every two SLINGING entries.
-  if ImGui.CollapsingHeader("Transition log") then
-    for _, line in ipairs(WebSlinger.transitionLog) do
-      ImGui.Text(line)
-    end
-    if ImGui.Button("Clear transition log") then
-      WebSlinger.transitionLog = {}
-    end
-  end
-
-  WebSlinger.debugRaycast, changed = ImGui.Checkbox("Debug: show wall raycast", WebSlinger.debugRaycast)
-  if WebSlinger.debugRaycast then
-    local probe = WebSlinger.probe
-    if probe.valid and probe.hit then
-      local n = probe.hitNormal
-      ImGui.Text(string.format("Wall: HIT  normal (%.2f, %.2f, %.2f)", n.x, n.y, n.z))
-    elseif probe.valid then
-      ImGui.Text("Wall: none")
-    else
-      ImGui.Text("Wall: (no player)")
-    end
-  end
-
-  ImGui.Text(string.format("Frame: %.2f ms   Raycast: %.3f ms",
-    WebSlinger.timing.frameMs, WebSlinger.timing.raycastMs))
+  Raycast.DrawOverlay()
   ImGui.Separator()
   local s, cfg = WebSlinger.swing, WebSlinger.sling
   ImGui.Text("Web-sling: tap jump mid-air to shoot at the crosshair, tap again to let go")
