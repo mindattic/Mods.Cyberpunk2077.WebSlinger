@@ -116,7 +116,7 @@ _Nothing recorded yet._
 | C2WS-T80 | 2026-12-01 | feature | closed | Built membrane (R17): init.lua's onInit, onUpdate frame order, onDraw, onShutdown and overlay seed join Web-swinging, Wall traversal and Install and first run | 0d46c3a; comb MAT-T484 |
 | C2WS-T81 | 2026-12-01 | chore | closed | Remove code the mod switched off (continuous reel-in, the pre-polish path, the old monowire anchor), the debug-only force-state buttons and counter, and comments describing removed behaviour | efc282e |
 | C2WS-T82 | 2026-12-01 | chore | open | Abstract and rebuild game reads: camera forward with its facing fallback (written three times), camera lookup, teleport and overlay check in one glue module | — |
-| C2WS-T83 | 2026-12-01 | chore | open | Abstract and rebuild jump input: the two PlayerPuppet.OnAction listeners that both parse Jump become one input module the wall states share | — |
+| C2WS-T83 | 2026-12-01 | chore | closed | Abstract and rebuild jump input: the two PlayerPuppet.OnAction listeners that both parse Jump become one input module the wall states share | aedfd54 |
 | C2WS-T84 | 2026-12-01 | chore | open | Abstract and rebuild init.lua: one 2,800-line file serving all three epics becomes modules per behaviour, each drawing its own settings section, with init.lua left as the composition root | — |
 | C2WS-T85 | 2026-12-01 | feature | open | Membrane of E5: the Nexus page the owner creates and the file the publish uploads meet on the live listing | — |
 | C2WS-T86 | 2026-12-01 | feature | open | Membrane of F5.1: the page text and the logo, header and screenshot list meet in one upload-ready page the owner can create from | — |
