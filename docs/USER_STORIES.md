@@ -90,7 +90,7 @@ _Nothing recorded yet._
 | C2WS-T54 | 2026-11-27 | feature | open | Nexus page text, images, publish pipeline and the uploaded file | — |
 | C2WS-T55 | 2026-11-27 | feature | open | Page text, README status and page images for the Nexus upload | — |
 | C2WS-T56 | 2026-11-27 | feature | open | nexus.json, the auto-publish workflow and the live upload | — |
-| C2WS-T57 | 2026-11-27 | docs | open | Write docs/NEXUS_PAGE.md modelled on Mods.Cyberpunk2077.ShootDodge (name, version, changelog, summary, tags, requirements CET only, install, AI disclosure, BBCode description) and replace the stale Status and Planned mechanics sections of docs/overview.md with what 1.0.0 ships | — |
+| C2WS-T57 | 2026-11-27 | docs | closed | Write docs/NEXUS_PAGE.md modelled on Mods.Cyberpunk2077.ShootDodge (name, version, changelog, summary, tags, requirements CET only, install, AI disclosure, BBCode description) and replace the stale Status and Planned mechanics sections of docs/overview.md with what 1.0.0 ships | f648233 |
 | C2WS-T58 | 2026-11-27 | docs | open | Make assets/Logo.png and assets/Header.png for the Nexus page and list the in-game screenshots to take in docs/NEXUS_PAGE.md Images | — |
 | C2WS-T59 | 2026-11-27 | chore | open | Once the owner has created the Nexus page: add nexus.json (modId, fileId) and .github/workflows/publish.yml as in Mods.RogueTrader.Overwatch, rebuild the zip with tools/package.ps1, cut the GitHub release and confirm the file is live | — |
 | C2WS-T60 | 2026-11-27 | feature | wont-do | MS-83 check #2 (exists) fails: WebSlinger file live on its Nexus Mods page | portfolio reset: covered by the milestone's own tasks; the check passes when they are done (steward does not re-propose a declined check ticket) |
