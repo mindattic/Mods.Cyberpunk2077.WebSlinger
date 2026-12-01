@@ -85,6 +85,18 @@ Wall-run, wall-jump and climb, chained into the swing.
 - **S3.1.1 Vortex-ready zip** — C2WS-T16 — built. `tools/package.ps1` builds a game-rooted zip of tracked `.lua`.
 - **S3.1.2 Peter Parker intro** — C2WS-T17 — built. An overlay intro in Spider-Man's voice explains the moves.
 - **S3.1.3 Release 1.0.0** — C2WS-T43 — built. Evidence: `dist/WebSlinger-1.0.0.zip`, c0f74e7.
+- **S3.1.4 Master switch lets go** — C2WS-T78 — built. Enabled starts off each session; off releases every state.
+  Evidence: 962a873, 3237266.
+- **S3.1.5 Settings only with the CET overlay** — C2WS-T79 — built (C2WS-T46, T47 below it). Evidence: 33cdea8,
+  3ffeb58.
+
+**Built membrane** — C2WS-T80: `init.lua`'s event handlers and frame order join E1 to E3 (R17); shutdown restores god
+mode, FOV and tilt (0d46c3a). C2WS-T21 (the head-on latch, 6d47017) is seated under F2.1.
+
+**Debt from the comb (MAT-T484)**: the whole mod is one 2,797-line `init.lua`. C2WS-T81 removes switched-off paths,
+debug buttons and stale comments; C2WS-T82 puts the game reads (camera forward written three times) in one glue module;
+C2WS-T83 reads Jump in one input module; C2WS-T84 splits the file into modules per behaviour, leaving the composition
+root (requires T81 to T83). Lua parse plus the zip build stand in for a build (R15); the in-game check is the owner's.
 
 ### E4. Wall traversal works as described — C2WS-T52 — MS-83
 #### F4.1 Head-on wall latch — C2WS-T53 — MS-83
@@ -118,6 +130,10 @@ Wall-run, wall-jump and climb, chained into the swing.
 - **S6.2.1 2.0.0 on Nexus** — C2WS-T76 — MS-155. Given the four moves work in game, when 2.0.0 is packaged and
   uploaded, then the page, changelog and `docs/overview.md` describe every move and the owner signs off in game.
 
+**Membranes**: C2WS-T86 (F5.1, page text and images ready to create), C2WS-T85 (E5, page and upload agree live),
+C2WS-T87 (F6.1, the four moves share Jump, the carry and the window), C2WS-T88 (E6, the moves, docs and package in one
+zip); the 2.0.0 sign-off C2WS-T76 requires C2WS-T88 (R51).
+
 ## 5. Non-functional requirements
 - PC Cyberpunk 2077 2.x with Cyber Engine Tweaks; nothing else required.
 - Every side effect (god mode, FOV, tilt) is undone on state exit and on mod shutdown (C2WS-LAW-3).
@@ -141,3 +157,4 @@ Wall-run, wall-jump and climb, chained into the swing.
 |---|---|---|
 | 2026-11-30 | Specification written from README, BIBLE, DESIGN, code and the ticket history. The four Spider-Man 2 extras the reset closed as "future" (C2WS-T37..T40) are the finished mod's last milestone, MS-155, under the owner's "design the complete product" direction. | MAT-T400 |
 | 2026-11-30 | MAT-T462 single-source pass: 2 renamed (C2WS-T27, C2WS-T52; the "Traversal fixes" epic reworded as the outcome "Wall traversal works as described"), 0 buckets dissolved, 1 requires added (MS-155 work after the MS-83 Nexus upload), 0 platform re-points | MAT-T474 |
+| 2026-12-01 | Build-up plan phase: init.lua read (the ledger cannot see bin/); built C2WS-T78, T79, membrane T80, T21 seated; debt T81 to T84; membranes T85 to T88 | MAT-T484 |
