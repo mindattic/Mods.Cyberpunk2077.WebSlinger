@@ -24,29 +24,14 @@ local StateMachine = require("modules/StateMachine")
 local Raycast = require("modules/Raycast")
 local Sling = require("modules/Sling")
 local Anchor = require("modules/Anchor")
+local CameraFx = require("modules/CameraFx")
+local Rope = require("modules/Rope")
+local Intro = require("modules/PeterText")
 
 local WebSlinger = {
   -- C2WS-T16: release version; tools/package.ps1 names dist/WebSlinger-<version>.zip from it.
   version = "1.0.0",
   enabled = false,
-
-  -- Visible swing cable (C2WS-T25) tunables. In first person V's real hand point (her body centre)
-  -- sits under the camera, so the cable is drawn from a point just ahead of the camera, offset to
-  -- the lower right where V's right hand shows on screen. Distances in metres along the camera axes.
-  rope = {
-    thickness = 4.0,            -- core cable width in pixels (the old debug line was 2.0)
-    color = { 0.10, 0.85, 1.00, 0.95 },  -- electric cyan; never the debug overlay's green/red/yellow
-    glowScale = 3.0,            -- soft halo drawn under the core, this many times its width
-    glowAlpha = 0.25,           -- halo opacity relative to the core colour
-    anchorRadius = 5.0,         -- dot at the anchor end, pixels
-    -- C2WS-T29: centred and dropped below the visible frame (reads as coming from around V's
-    -- belly/belt line) instead of hovering as a visible dot in the lower-right of view.
-    handForward = 0.5,          -- cable start: this far ahead of the camera
-    handRight = 0.0,            -- ... this far to its right (centred)
-    handDown = 1.0,             -- ... and this far below it (pushes it below the visible frame)
-    cameraHeight = 1.7,         -- camera height above V's feet, for the start point and clipping
-    nearClip = 0.1,             -- parts of the cable closer than this to the camera plane are cut
-  },
 
   -- Wall-impact check during a swing (C2WS-T7) tunables.
   impact = {
@@ -97,6 +82,9 @@ StateMachine.Install(WebSlinger)
 Raycast.Install(WebSlinger)
 Sling.Install(WebSlinger)
 Anchor.Install(WebSlinger)
+CameraFx.Install(WebSlinger)
+Rope.Install(WebSlinger)
+Intro.Install(WebSlinger)
 
 -- Names the code below still uses from the modules above (C2WS-T84 moves the rest next).
 local States, StateHooks = WebSlinger.States, WebSlinger.StateHooks
@@ -106,6 +94,7 @@ local isGrounded = Raycast.IsGrounded
 local drawWorldPoint = WorldDraw.Point
 local aimHeading = Sling.AimHeading
 local placeV = PlayerGlue.Teleport
+local setCameraTilt = CameraFx.SetCameraTilt
 
 
 -- Wall-run (C2WS-T9) tunables. Speeds in m/s, times in seconds, distances in metres.
@@ -216,211 +205,6 @@ end
 local setLinearVelocity = PlayerGlue.SetLinearVelocity
 local rawCameraTilt = PlayerGlue.SetCameraTilt
 
--- ---------------------------------------------------------------------------------------------
--- Polish (C2WS-T13): eased camera tilt and impact feedback
---
--- The wall-run tilt is no longer one flat SetCameraTilt(target, blend) call: the mod owns the roll
--- and eases it (smoothstep) from where it is toward the target over CameraTiltTime, writing it with
--- a zero engine blend each tick it changes. A wall-latch impact and a wall-jump launch add a short
--- decaying roll shake on top of that and a quick FOV punch (fast rise, eased return). The whole
--- step is a few arithmetic ops plus at most two pcall'd engine writes, and only while an effect is
--- live (idle ticks return at once); its own cost is timed for the debug panel next to the T1
--- frame-time counter.
--- ---------------------------------------------------------------------------------------------
-
-WebSlinger.polish = {
-  ShakeAmplitudeDeg = 2.0, -- peak roll of the impact shake (latch); a jump plays JumpScale of it
-  ShakeDuration = 0.22,    -- seconds the shake takes to decay to nothing
-  ShakeFrequency = 18.0,   -- shake oscillations per second
-  FovPunchDeg = 5.0,       -- FOV added at the peak of the punch (latch); a jump plays JumpScale of it
-  FovPunchRise = 0.05,     -- seconds to reach the peak
-  FovPunchFall = 0.25,     -- seconds to ease back to the base FOV
-  JumpScale = 0.7,         -- wall-jump launch strength relative to a wall-latch impact
-  -- Speed FOV (C2WS-T36): while SLINGING or carrying swing momentum the FOV widens with swing speed
-  -- (|swing.vel|), base + clamp((speed - Start) / (Full - Start), 0, 1) * MaxDeg, eased by Smoothing.
-  SpeedFov = true,         -- off = no speed FOV (the punch still plays)
-  SpeedFovStart = 12.0,    -- m/s where the FOV starts to widen
-  SpeedFovFull = 35.0,     -- m/s where it reaches SpeedFovMaxDeg
-  SpeedFovMaxDeg = 12.0,   -- FOV added at full speed
-  SpeedFovSmoothing = 0.35, -- seconds, time constant of the ease toward the target (never snaps)
-}
-
--- Live polish state. Written only by setCameraTilt, PlayImpactFeedback and updatePolish.
-WebSlinger.fx = {
-  tilt = 0.0,           -- current eased roll (degrees), before shake
-  tiltFrom = 0.0,
-  tiltTo = 0.0,
-  tiltTime = 0.0,
-  tiltDuration = 0.0,
-  applied = 0.0,        -- last roll written to the camera (tilt + shake)
-  shakeTime = nil,      -- seconds since the shake started, nil when none
-  shakeAmp = 0.0,
-  -- One saved base FOV shared by the punch and the speed FOV (C2WS-T36): captured once when the
-  -- first of them starts, written back exactly when both are done. nil when neither is live.
-  fovBase = nil,
-  fovTime = 0.0,
-  fovPunch = 0.0,       -- peak degrees of the live punch, 0 when none
-  speedFov = 0.0,       -- current eased speed-FOV offset (degrees)
-  speedFovTarget = 0.0, -- what speedFov is easing toward, for the debug panel
-  fovApplied = nil,     -- last FOV written, so an unchanged value is not rewritten
-  costMs = 0.0,         -- smoothed per-tick cost of updatePolish, for the frame-time check
-  lastImpulse = "(none yet)",
-  impulseCount = 0,
-}
-
-local function easeInOut(t)
-  if t <= 0.0 then return 0.0 end
-  if t >= 1.0 then return 1.0 end
-  return t * t * (3.0 - 2.0 * t)
-end
-
-local setFov = PlayerGlue.SetFov
-
--- Ends every FOV effect (punch and speed FOV) at once, putting the player's base FOV back exactly.
-local function endFovPunch()
-  local fx = WebSlinger.fx
-  if fx.fovBase ~= nil then setFov(fx.fovBase) end
-  fx.fovBase, fx.fovPunch, fx.fovApplied = nil, 0.0, nil
-  fx.speedFov, fx.speedFovTarget = 0.0, 0.0
-end
-
--- Saves the player's FOV as the shared base if no effect holds it yet. Only ever called while
--- fovBase is nil, i.e. while the camera is at the player's own FOV. Returns true if a base is held.
-local function captureFovBase()
-  local fx = WebSlinger.fx
-  if fx.fovBase ~= nil then return true end
-  local base = PlayerGlue.GetFov()
-  if base ~= nil then
-    fx.fovBase, fx.fovApplied = base, base
-    return true
-  end
-  return false
-end
-
--- Speed-FOV target (degrees over base) for this tick: 0 unless the mod is on and V is swinging or
--- carrying swing momentum, so landing, CLIMBING, WALLRUNNING and disabling all ease it back.
-local function speedFovTarget()
-  local p, s = WebSlinger.polish, WebSlinger.swing
-  if not p.SpeedFov or not WebSlinger.enabled or p.SpeedFovMaxDeg <= 0.0 then return 0.0 end
-  if WebSlinger.state ~= States.SLINGING and not s.carry then return 0.0 end
-  local v = s.vel
-  if v == nil then return 0.0 end
-  local speed = math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-  local span = math.max(p.SpeedFovFull - p.SpeedFovStart, 1e-3)
-  local k = (speed - p.SpeedFovStart) / span
-  if k <= 0.0 then return 0.0 end
-  if k > 1.0 then k = 1.0 end
-  return k * p.SpeedFovMaxDeg
-end
-
---- Sets the camera roll target. The roll eases there over blendTime (the per-tick write happens in
--- updatePolish).
-local function setCameraTilt(degrees, blendTime)
-  local fx = WebSlinger.fx
-  fx.tiltFrom, fx.tiltTo = fx.tilt, degrees
-  fx.tiltTime, fx.tiltDuration = 0.0, math.max(blendTime or 0.0, 0.0)
-end
-
---- Impact feedback: a decaying roll shake plus an FOV punch. strength scales both (1 = a full
--- wall-latch impact). label names the event for the debug panel.
-function WebSlinger.PlayImpactFeedback(strength, label)
-  local p, fx = WebSlinger.polish, WebSlinger.fx
-  fx.shakeTime, fx.shakeAmp = 0.0, p.ShakeAmplitudeDeg * strength
-  if p.FovPunchDeg * strength > 0.0 then
-    -- Shares the base with the speed FOV: never re-read GetFOV mid-effect (that would save a
-    -- widened FOV as the base and leave it behind).
-    if captureFovBase() then
-      fx.fovTime, fx.fovPunch = 0.0, p.FovPunchDeg * strength
-    end
-  end
-  fx.impulseCount = fx.impulseCount + 1
-  fx.lastImpulse = string.format("#%d %s (x%.2f)%s", fx.impulseCount, label, strength,
-    fx.fovBase == nil and "  [FOV unavailable]" or "")
-end
-
---- One polish tick (every onUpdate, also while the mod is disabled so an exit tilt still eases
--- back). Returns immediately when nothing is animating.
-local function updatePolish(dt)
-  local p, fx = WebSlinger.polish, WebSlinger.fx
-  local tiltBusy = fx.tilt ~= fx.tiltTo or fx.applied ~= fx.tiltTo
-  if not tiltBusy and fx.shakeTime == nil and fx.fovBase == nil
-    and (WebSlinger.state ~= States.SLINGING and not WebSlinger.swing.carry) then return end
-  local started = os.clock()
-
-  -- Eased tilt.
-  if fx.tilt ~= fx.tiltTo then
-    fx.tiltTime = fx.tiltTime + dt
-    if fx.tiltDuration <= 0.0 or fx.tiltTime >= fx.tiltDuration then
-      fx.tilt = fx.tiltTo
-    else
-      fx.tilt = fx.tiltFrom + (fx.tiltTo - fx.tiltFrom) * easeInOut(fx.tiltTime / fx.tiltDuration)
-    end
-  end
-
-  -- Shake: a sine roll under a linear decay envelope.
-  local shake = 0.0
-  if fx.shakeTime ~= nil then
-    fx.shakeTime = fx.shakeTime + dt
-    if p.ShakeDuration <= 0.0 or fx.shakeTime >= p.ShakeDuration then
-      fx.shakeTime = nil
-    else
-      local decay = 1.0 - fx.shakeTime / p.ShakeDuration
-      shake = fx.shakeAmp * decay * math.sin(fx.shakeTime * p.ShakeFrequency * 2.0 * math.pi)
-    end
-  end
-
-  local roll = fx.tilt + shake
-  if math.abs(roll - fx.applied) > 1e-3 or (shake == 0.0 and roll ~= fx.applied) then
-    rawCameraTilt(roll, 0.0)
-    fx.applied = roll
-  end
-
-  -- Speed FOV (C2WS-T36): exponential ease of the offset toward the speed target. The base is
-  -- captured only when the offset first needs to rise; it is never re-read while held.
-  local target = speedFovTarget()
-  fx.speedFovTarget = target
-  if target > 0.0 and fx.fovBase == nil then captureFovBase() end
-  if fx.fovBase == nil then
-    fx.speedFov = 0.0
-  elseif fx.speedFov ~= target then
-    local tau = math.max(p.SpeedFovSmoothing, 1e-3)
-    fx.speedFov = fx.speedFov + (target - fx.speedFov) * (1.0 - math.exp(-dt / tau))
-    if math.abs(fx.speedFov - target) < 0.01 then fx.speedFov = target end
-  end
-
-  -- FOV punch: linear rise, smoothstep fall, added on top of the speed FOV (so it settles back to
-  -- the speed FOV, not to the base).
-  local punch = 0.0
-  if fx.fovPunch > 0.0 then
-    fx.fovTime = fx.fovTime + dt
-    local k
-    if fx.fovTime < p.FovPunchRise then
-      k = fx.fovTime / math.max(p.FovPunchRise, 1e-3)
-    else
-      k = 1.0 - easeInOut((fx.fovTime - p.FovPunchRise) / math.max(p.FovPunchFall, 1e-3))
-    end
-    if k <= 0.0 then fx.fovPunch = 0.0 else punch = fx.fovPunch * k end
-  end
-
-  -- One writer for the FOV: base + speed + punch. Both done -> the exact saved base goes back.
-  if fx.fovBase ~= nil then
-    if fx.fovPunch <= 0.0 and fx.speedFov <= 0.0 then
-      endFovPunch()
-    else
-      local fov = fx.fovBase + fx.speedFov + punch
-      if fx.fovApplied == nil or math.abs(fov - fx.fovApplied) > 1e-3 then
-        if setFov(fov) then
-          fx.fovApplied = fov
-        else
-          -- Camera gone (load, menu): nothing to restore onto; drop the effects.
-          fx.fovBase, fx.fovPunch, fx.fovApplied, fx.speedFov = nil, 0.0, nil, 0.0
-        end
-      end
-    end
-  end
-
-  fx.costMs = smooth(fx.costMs, (os.clock() - started) * 1000.0)
-end
 
 -- Probes from V's chest into the wall (along -normal). Returns the flat wall normal and hit point,
 -- or nil if the wall is gone or what was hit is not a wall.
@@ -1141,277 +925,6 @@ local function updateWallJump(dt)
 end
 
 
--- ---------------------------------------------------------------------------------------------
--- Monowire hand anchor (C2WS-T26), cosmetic only.
---
--- Showing the real Monowire model deploying is not reachable from CET Lua alone without touching
--- V's real equipment (see docs/DESIGN.md, "Gap: no Monowire model from CET"), so this ships the
--- documented fallback: the swing line starts at V's right-hand attachment slot instead of a fixed
--- point above her feet, so the wire reads as fired from her hand. Read-only: it only queries a slot
--- transform, never equips, draws, holsters or spawns anything, so V's weapon/cyberware state is
--- untouched before, during and after a swing. Every engine call is pcall-guarded; if no candidate
--- slot resolves (or a reading is implausible) the line falls back to an estimated hand point.
--- ---------------------------------------------------------------------------------------------
-
-WebSlinger.monowire = {
-  -- Player components and slot names tried in order; the first pair that returns a transform wins.
-  components = { "Item_Attachment_Slot", "AttachmentSlots", "SlotComponent" },
-  slots = { "RightHand", "WeaponRight", "r_hand", "RightArm" },
-  MaxSlotOffset = 2.5,   -- a slot reading farther than this from the estimated hand is rejected
-  FallbackReach = 0.35,  -- fallback: hand point this far from the shoulder toward the anchor
-  -- Live state (written only by monowireHandPoint, read by the debug panel).
-  resolvedFor = -1,      -- swing.attachCount the slot was resolved for (re-resolved each swing)
-  component = nil,       -- cached slot component for the current swing
-  slot = nil,            -- CName of the working slot for the current swing
-  source = "(no swing yet)",
-}
-
--- Reads a world position from a slot component's slot. CET hands an `out` parameter back as an
--- extra return value, but older builds fill the struct passed in, so both are accepted.
-local function readSlotPosition(component, slotName)
-  local ok, pos = pcall(function()
-    local wt = WorldTransform.new()
-    local found, outWt = component:GetSlotTransform(slotName, wt)
-    if found == false then return nil end
-    local t = (type(outWt) == "userdata") and outWt or wt
-    return WorldPosition.ToVector4(WorldTransform.GetWorldPosition(t))
-  end)
-  if not ok or pos == nil or pos.x == nil then return nil end
-  -- An unfilled transform reads as the world origin; never anchor the wire there.
-  if pos.x == 0 and pos.y == 0 and pos.z == 0 then return nil end
-  return pos
-end
-
-local function resolveHandSlot(player, estimate)
-  local m = WebSlinger.monowire
-  m.component, m.slot = nil, nil
-  for _, compName in ipairs(m.components) do
-    local okc, comp = pcall(function() return player:FindComponentByName(CName.new(compName)) end)
-    if okc and comp ~= nil then
-      for _, slotName in ipairs(m.slots) do
-        local slot = CName.new(slotName)
-        local p = readSlotPosition(comp, slot)
-        if p ~= nil and lengthOf({ x = p.x - estimate.x, y = p.y - estimate.y, z = p.z - estimate.z })
-            <= m.MaxSlotOffset then
-          m.component, m.slot = comp, slot
-          m.source = compName .. "/" .. slotName
-          return p
-        end
-      end
-    end
-  end
-  m.source = "estimate (no hand slot readable)"
-  return nil
-end
-
--- World point the swing line starts from: V's right-hand slot while it resolves, else an estimate
--- (shoulder height, reaching a little toward the anchor). Called from onDraw while grappling.
-local function monowireHandPoint()
-  local s, m = WebSlinger.swing, WebSlinger.monowire
-  local shoulder = vec4(s.pos.x, s.pos.y, s.pos.z + WebSlinger.sling.handHeight)
-
-  local toAnchor = normalized(Vector4.new(s.anchor.x - shoulder.x, s.anchor.y - shoulder.y,
-    s.anchor.z - shoulder.z, 0.0))
-  local estimate = shoulder
-  if toAnchor ~= nil then
-    estimate = vec4(shoulder.x + toAnchor.x * m.FallbackReach, shoulder.y + toAnchor.y * m.FallbackReach,
-      shoulder.z + toAnchor.z * m.FallbackReach)
-  end
-
-  local player = Game.GetPlayer()
-  if player == nil then return estimate, false end
-  local p = nil
-  if m.resolvedFor ~= s.attachCount then
-    m.resolvedFor = s.attachCount
-    p = resolveHandSlot(player, estimate)
-  elseif m.component ~= nil then
-    p = readSlotPosition(m.component, m.slot)
-    if p ~= nil and lengthOf({ x = p.x - estimate.x, y = p.y - estimate.y, z = p.z - estimate.z })
-        > m.MaxSlotOffset then
-      p = nil
-    end
-  end
-  -- Second return: true only when the point came from a slot reading this frame.
-  return p or estimate, p ~= nil
-end
-
-
--- Projects a world point that is known to be in front of the camera. Unlike worldToScreen it keeps
--- points far off-screen (ImGui clips the line to the display), so a long cable whose anchor sits
--- above the top edge of the view still draws its visible part instead of vanishing entirely.
-local function projectInFront(point)
-  return PlayerGlue.WorldToScreen(point, 100.0, false)
-end
-
--- Camera position estimate and unit axes (forward, right, up) for the cable, or nil.
-local function ropeCamera(s, rc)
-  local fwd = PlayerGlue.CameraForward()
-  if fwd == nil then return nil end
-  local flen = math.sqrt(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z)
-  if flen < 1e-4 then return nil end
-  local f = { x = fwd.x / flen, y = fwd.y / flen, z = fwd.z / flen }
-  -- Right = forward x world up (flat); up = right x forward.
-  local rx, ry = f.y, -f.x
-  local rlen = math.sqrt(rx * rx + ry * ry)
-  if rlen < 1e-4 then rx, ry = 1.0, 0.0 else rx, ry = rx / rlen, ry / rlen end
-  return {
-    pos = { x = s.pos.x, y = s.pos.y, z = s.pos.z + rc.cameraHeight },
-    f = f,
-    r = { x = rx, y = ry, z = 0.0 },
-    u = { x = ry * f.z, y = -rx * f.z, z = rx * f.y - ry * f.x },
-  }
-end
-
--- Default cable start: just ahead of the camera, lower right, where V's right hand shows.
-local function ropeCameraHandPoint(cam, rc)
-  local c, f, r, u = cam.pos, cam.f, cam.r, cam.u
-  return vec4(c.x + f.x * rc.handForward + r.x * rc.handRight - u.x * rc.handDown,
-    c.y + f.y * rc.handForward + r.y * rc.handRight - u.y * rc.handDown,
-    c.z + f.z * rc.handForward + r.z * rc.handRight - u.z * rc.handDown)
-end
-
--- The visible cable while swinging (C2WS-T25): from V's hand to the anchor, rebuilt every frame
--- from the live swing state so both ends track the arc, and gone the frame IsGrappling drops. The
--- segment is clipped against the camera's near plane in world space first: the old version dropped
--- the whole line whenever either end was off screen or behind the camera, which is most of a swing
--- (the anchor sits high above the view and V's body-centre hand point is under the camera).
-local function drawRope()
-  local s = WebSlinger.swing
-  if not WebSlinger.IsGrappling or s.anchor == nil or s.pos == nil then return end
-  local rc = WebSlinger.rope
-  local cam = ropeCamera(s, rc)
-  if cam == nil then return end
-  local hand = ropeCameraHandPoint(cam, rc)
-  -- V's right-hand slot (C2WS-T26) when one resolved; its body-centre estimate sits under the
-  -- first-person camera, so without a slot the camera-relative start above is the better hand.
-  -- Only a real slot reading this frame replaces it: a cached slot whose read fails (or is
-  -- implausible) falls back to that same body-centre estimate, which is not the better hand.
-  local slotHand, fromSlot = monowireHandPoint()
-  if fromSlot then hand = slotHand end
-
-  -- Near-plane clip: depth along the camera forward, keep only the part in front of nearClip.
-  local c, f = cam.pos, cam.f
-  local hx, hy, hz = hand.x, hand.y, hand.z
-  local ax, ay, az = s.anchor.x, s.anchor.y, s.anchor.z
-  local dh = (hx - c.x) * f.x + (hy - c.y) * f.y + (hz - c.z) * f.z
-  local da = (ax - c.x) * f.x + (ay - c.y) * f.y + (az - c.z) * f.z
-  if dh < rc.nearClip and da < rc.nearClip then return end
-  if dh < rc.nearClip then
-    local t = (rc.nearClip - dh) / (da - dh)
-    hx, hy, hz = hx + (ax - hx) * t, hy + (ay - hy) * t, hz + (az - hz) * t
-  elseif da < rc.nearClip then
-    local t = (rc.nearClip - da) / (dh - da)
-    ax, ay, az = ax + (hx - ax) * t, ay + (hy - ay) * t, az + (hz - az) * t
-  end
-
-  local sx, sy = projectInFront(vec4(hx, hy, hz))
-  local ex, ey = projectInFront(vec4(ax, ay, az))
-  if sx == nil or ex == nil then return end
-
-  local drawList = ImGui.GetBackgroundDrawList()
-  local col = rc.color
-  local glow = ImGui.GetColorU32(col[1], col[2], col[3], col[4] * rc.glowAlpha)
-  local core = ImGui.GetColorU32(col[1], col[2], col[3], col[4])
-  -- Pale filament down the middle so it reads as a taut lit cable rather than a flat stroke.
-  local hot = ImGui.GetColorU32(0.6 + 0.4 * col[1], 0.6 + 0.4 * col[2], 0.6 + 0.4 * col[3], col[4])
-  ImGui.ImDrawListAddLine(drawList, sx, sy, ex, ey, glow, rc.thickness * rc.glowScale)
-  ImGui.ImDrawListAddLine(drawList, sx, sy, ex, ey, core, rc.thickness)
-  ImGui.ImDrawListAddLine(drawList, sx, sy, ex, ey, hot, math.max(1.0, rc.thickness * 0.35))
-  if da >= rc.nearClip then
-    drawWorldPoint(drawList, s.anchor, glow, rc.anchorRadius * 2.0)
-    drawWorldPoint(drawList, s.anchor, core, rc.anchorRadius)
-  end
-end
-
--- ---------------------------------------------------------------------------------------------
--- 'Peter Parker' intro text (C2WS-T17)
---
--- CET exposes no API that adds a new contact or message thread to CP77's phone (that needs new
--- .journal resources plus localization, i.e. ArchiveXL; see docs/DESIGN.md). Until then this is the
--- interim fallback: a CET ImGui overlay styled as a phone text bubble. Sent only from the debug
--- panel's 'Send Peter Parker intro text' button, never automatically.
---
--- The two quoted lines are verified (see the ticket) and must stay word for word:
---   "With great power comes great responsibility." -- Uncle Ben, Spider-Man (2002)
---   "You know who I am." / "Your friendly neighborhood Spider-Man." -- Spider-Man (2002), Moondance Diner
--- ---------------------------------------------------------------------------------------------
-
-local PeterText = {
-  visible = false,
-  sentAt = nil,  -- "HH:MM" the overlay was last sent, shown as the message timestamp
-  sender = "Peter Parker",
-  body = "Hey V -- your friendly neighborhood Spider-Man here. Heard you've picked up a few of my "
-    .. "old tricks around Night City: climbing walls on your Mantis Blades, wall-runs, wall-jumps, "
-    .. "and a real web-sling swing instead of that grapple-hook thing. Once you're in the air, look "
-    .. "right at the wall you want and tap jump: the web sticks there and pulls you in. Tap jump "
-    .. "again whenever you like to let go and fly, and once more mid-air to shoot the next one.\n\n"
-    .. "Uncle Ben always told me, \"With great power comes great responsibility.\" So swing safe "
-    .. "out there, V.\n\n"
-    .. "\"You know who I am.\" Your friendly neighborhood Spider-Man.\n\n"
-    .. "-- Peter Parker",
-  credit = "Quotes: Uncle Ben and Peter Parker, Spider-Man (2002).",
-}
-WebSlinger.PeterText = PeterText
-
---- Shows the 'Peter Parker' intro text overlay (re-sending just brings it back).
-function WebSlinger.SendPeterParkerIntroText()
-  PeterText.visible = true
-  PeterText.sentAt = os.date("%H:%M")
-  print("[WebSlinger] text from " .. PeterText.sender .. " sent (overlay fallback)")
-end
-
--- Phone-style text bubble, top-right of the screen. onDraw only.
-local function drawPeterText()
-  if not PeterText.visible then return end
-
-  local width = GetDisplayResolution()
-  local boxWidth = 420
-  ImGui.SetNextWindowPos(width - boxWidth - 40, 80, ImGuiCond.Appearing)
-  ImGui.SetNextWindowSize(boxWidth, 0, ImGuiCond.Appearing)
-
-  ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 14.0)
-  ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, 14.0, 12.0)
-  ImGui.PushStyleColor(ImGuiCol.WindowBg, 0.05, 0.06, 0.09, 0.94)
-  ImGui.PushStyleColor(ImGuiCol.Border, 0.85, 0.12, 0.15, 0.9)
-  ImGui.PushStyleColor(ImGuiCol.ChildBg, 0.11, 0.30, 0.62, 1.0)
-
-  local flags = ImGuiWindowFlags.NoTitleBar + ImGuiWindowFlags.NoCollapse + ImGuiWindowFlags.AlwaysAutoResize
-  if ImGui.Begin("WebSlinger: message from Peter Parker", flags) then
-    -- Header: contact name (the player-visible sender) and timestamp.
-    ImGui.PushStyleColor(ImGuiCol.Text, 1.0, 0.35, 0.35, 1.0)
-    ImGui.Text(PeterText.sender)
-    ImGui.PopStyleColor(1)
-    ImGui.SameLine()
-    ImGui.TextDisabled("  text message  " .. tostring(PeterText.sentAt or ""))
-    ImGui.Separator()
-
-    -- The bubble itself, sized to the wrapped text so the whole message is readable without scrolling.
-    local bubbleWidth = boxWidth - 28
-    local wrapWidth = bubbleWidth - 20
-    local _, textHeight = ImGui.CalcTextSize(PeterText.body, false, wrapWidth)
-    ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 12.0)
-    ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, 10.0, 8.0)
-    ImGui.BeginChild("PeterTextBubble", bubbleWidth, (textHeight or 200) + 18, false,
-      ImGuiWindowFlags.AlwaysUseWindowPadding + ImGuiWindowFlags.NoScrollbar)
-    ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + wrapWidth)
-    ImGui.PushStyleColor(ImGuiCol.Text, 1.0, 1.0, 1.0, 1.0)
-    ImGui.TextWrapped(PeterText.body)
-    ImGui.PopStyleColor(1)
-    ImGui.PopTextWrapPos()
-    ImGui.EndChild()
-    ImGui.PopStyleVar(2)
-
-    ImGui.TextDisabled(PeterText.credit)
-    if ImGui.Button("Close") then
-      PeterText.visible = false
-    end
-  end
-  ImGui.End()
-
-  ImGui.PopStyleColor(3)
-  ImGui.PopStyleVar(2)
-end
-
 -- C2WS-T46: the WebSlinger settings/readout window shows only while the CET overlay is open (as
 -- the README's first-run steps describe), not over gameplay. The cable, the Peter Parker text and
 -- the opt-in raycast debug lines are in-world visuals and still draw with the overlay closed.
@@ -1433,15 +946,14 @@ end)
 registerForEvent("onShutdown", function()
   local player = Game.GetPlayer()
   if player ~= nil and WebSlinger.climbing.invulnerable then setClimbInvulnerable(player, false) end
-  endFovPunch()
-  if WebSlinger.fx.applied ~= 0.0 then rawCameraTilt(0.0, 0.0) end
+  CameraFx.Shutdown()
 end)
 
 registerForEvent("onUpdate", function(deltaTime)
   WebSlinger.timing.frameMs = smooth(WebSlinger.timing.frameMs, deltaTime * 1000.0)
 
   -- Polish (C2WS-T13) runs even while disabled so an exit tilt eases back and a punch ends cleanly.
-  updatePolish(math.min(deltaTime, 0.05))
+  CameraFx.Update(math.min(deltaTime, 0.05))
 
   -- A CLIMBING exit with no player reference (load screen) could not remove the climb's god-mode
   -- flag and left climbing.invulnerable set for a retry: retry it here once a player is back, so
@@ -1480,8 +992,8 @@ registerForEvent("onDraw", function()
   if WebSlinger.debugRaycast then
     Raycast.DrawProbe()
   end
-  drawRope()
-  drawPeterText()
+  Rope.Draw()
+  Intro.Draw()
 
   if not WebSlinger.overlayOpen then return end -- C2WS-T46
   if not ImGui.Begin("WebSlinger") then
@@ -1511,16 +1023,7 @@ registerForEvent("onDraw", function()
   ImGui.Text("Last climb exit: " .. tostring(c.lastExit))
   cc.speedUp = ImGui.SliderFloat("Climb speed up", cc.speedUp, 0.5, 10.0)
   cc.speedStrafe = ImGui.SliderFloat("Climb strafe speed", cc.speedStrafe, 0.5, 10.0)
-  -- Swing cable look (C2WS-T25).
-  local rc = WebSlinger.rope
-  rc.thickness = ImGui.SliderFloat("Cable thickness", rc.thickness, 1.0, 12.0)
-  local newColor, colorUsed = ImGui.ColorEdit4("Cable color", rc.color)
-  if colorUsed and type(newColor) == "table" and #newColor >= 4 then rc.color = newColor end
-  rc.glowScale = ImGui.SliderFloat("Cable glow width", rc.glowScale, 1.0, 6.0)
-  rc.glowAlpha = ImGui.SliderFloat("Cable glow opacity", rc.glowAlpha, 0.0, 1.0)
-  rc.handForward = ImGui.SliderFloat("Cable start ahead", rc.handForward, 0.2, 2.0)
-  rc.handRight = ImGui.SliderFloat("Cable start right", rc.handRight, -1.0, 1.0)
-  rc.handDown = ImGui.SliderFloat("Cable start down", rc.handDown, -0.5, 2.0)  -- C2WS-T29: widened
+  Rope.DrawOverlay()
 
   ImGui.Separator()
   local r, wr = WebSlinger.run, WebSlinger.wallrun
@@ -1557,35 +1060,13 @@ registerForEvent("onDraw", function()
   wjc.ChainWindow = ImGui.SliderFloat("Wall-jump chain window", wjc.ChainWindow, 0.1, 2.0)
   wjc.Cooldown = ImGui.SliderFloat("Wall-jump cooldown", wjc.Cooldown, 0.0, 2.0)
 
-  -- Polish (C2WS-T13). Compare "Frame" above with this on and off: the polish cost must not move it.
   ImGui.Separator()
-  local pp, fx = WebSlinger.polish, WebSlinger.fx
-  ImGui.Text("Polish: eased tilt + impact shake/FOV punch + speed FOV")
-  ImGui.Text(string.format("Polish cost: %.3f ms/tick (while animating)   Roll: %.1f deg", fx.costMs, fx.applied))
-  ImGui.Text("Last impact feedback: " .. tostring(fx.lastImpulse))
+  CameraFx.DrawOverlay()
   wr.CameraTiltTime = ImGui.SliderFloat("Wall-run tilt ease time", wr.CameraTiltTime, 0.0, 1.0)
-  pp.ShakeAmplitudeDeg = ImGui.SliderFloat("Impact shake (deg)", pp.ShakeAmplitudeDeg, 0.0, 6.0)
-  pp.ShakeDuration = ImGui.SliderFloat("Impact shake time", pp.ShakeDuration, 0.0, 1.0)
-  pp.FovPunchDeg = ImGui.SliderFloat("Impact FOV punch (deg)", pp.FovPunchDeg, 0.0, 15.0)
-  pp.JumpScale = ImGui.SliderFloat("Wall-jump feedback scale", pp.JumpScale, 0.0, 1.5)
-  -- Speed FOV (C2WS-T36).
-  pp.SpeedFov = ImGui.Checkbox("Speed FOV while swinging", pp.SpeedFov)
-  ImGui.Text(string.format("Speed FOV: +%.1f deg (target +%.1f)   Base FOV: %s", fx.speedFov,
-    fx.speedFovTarget, fx.fovBase ~= nil and string.format("%.1f", fx.fovBase) or "(player's, untouched)"))
-  pp.SpeedFovStart = ImGui.SliderFloat("Speed FOV start (m/s)", pp.SpeedFovStart, 0.0, 40.0)
-  pp.SpeedFovFull = ImGui.SliderFloat("Speed FOV full (m/s)", pp.SpeedFovFull, 1.0, 60.0)
-  pp.SpeedFovMaxDeg = ImGui.SliderFloat("Speed FOV max (deg)", pp.SpeedFovMaxDeg, 0.0, 25.0)
-  pp.SpeedFovSmoothing = ImGui.SliderFloat("Speed FOV smoothing (s)", pp.SpeedFovSmoothing, 0.05, 1.5)
 
-  -- Monowire hand anchor (C2WS-T26): cosmetic only, never touches V's equipment.
-  ImGui.Separator()
-  local mw = WebSlinger.monowire
-  ImGui.Text("Monowire: swing line starts at V's hand, source: " .. tostring(mw.source))
 
   ImGui.Separator()
-  if ImGui.Button("Send Peter Parker intro text") then
-    WebSlinger.SendPeterParkerIntroText()
-  end
+  Intro.DrawOverlay()
 
   ImGui.End()
 end)
