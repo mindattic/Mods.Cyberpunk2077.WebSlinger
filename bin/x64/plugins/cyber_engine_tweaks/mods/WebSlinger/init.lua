@@ -14,6 +14,8 @@
 
 -- C2WS-T83: the one reader of the game's move axes and Jump.
 local Input = require("modules/Input")
+-- C2WS-T82: every read and write of V and her camera (teleport, velocity, tilt, FOV, god mode).
+local PlayerGlue = require("modules/PlayerGlue")
 
 -- Traversal states (C2WS-T5). Every mechanic reads and changes the current state only through
 -- WebSlinger.state and WebSlinger.SetState; never assign WebSlinger.state directly.
@@ -425,27 +427,18 @@ local function applyDamping(v, cfg, dt)
   v.x, v.y, v.z = v.x * k, v.y * k, v.z * k
 end
 
--- Writes V's position. Keeps her current yaw so mouse look is never fought.
-local function placeV(player, p)
-  local facility = Game.GetTeleportationFacility()
-  if facility == nil then return false end
-  facility:Teleport(player, vec4(p.x, p.y, p.z), EulerAngles.new(0.0, 0.0, player:GetWorldYaw()))
-  return true
-end
+-- Writes V's position. Keeps her current yaw so mouse look is never fought (C2WS-T82: PlayerGlue).
+local placeV = PlayerGlue.Teleport
 
 -- Flat unit heading the player is "roughly aiming" along: the camera's look direction, nudged
 -- toward V's horizontal travel direction when she is moving fast enough for that to mean anything.
 local function aimHeading(player, blendWithVelocity)
-  local look = nil
-  local ok, camForward = pcall(function()
-    return Game.GetCameraSystem():GetActiveCameraForward()
-  end)
-  if ok and camForward ~= nil then look = camForward else look = player:GetWorldForward() end
+  local look = PlayerGlue.LookForward(player)
 
   local hx, hy = look.x, look.y
   local hlen = math.sqrt(hx * hx + hy * hy)
   if hlen < 1e-4 then
-    local fwd = player:GetWorldForward()
+    local fwd = PlayerGlue.Facing(player)
     hx, hy, hlen = fwd.x, fwd.y, math.sqrt(fwd.x * fwd.x + fwd.y * fwd.y)
     if hlen < 1e-4 then return 0.0, 1.0 end
   end
@@ -471,8 +464,7 @@ end
 -- Unit 3D direction the crosshair points along (the active camera's forward, pitch included), or
 -- V's facing when the camera system can't be read. nil only if both are degenerate.
 local function aimForward(player)
-  local ok, f = pcall(function() return Game.GetCameraSystem():GetActiveCameraForward() end)
-  if not ok or f == nil then f = player:GetWorldForward() end
+  local f = PlayerGlue.LookForward(player)
   if f == nil then return nil end
   return normalized(f)
 end
@@ -995,20 +987,9 @@ local function flatUnit(v)
   return Vector4.new(v.x / len, v.y / len, 0.0, 0.0)
 end
 
--- Writes V's velocity through her locomotion component. Returns false if the call is unavailable
--- or errors, so the caller can fall back to driving her position by teleport.
-local function setLinearVelocity(player, v)
-  local ok = pcall(function()
-    player:GetLocomotionComponent():SetLinearVelocity(Vector4.new(v.x, v.y, v.z, 0.0))
-  end)
-  return ok
-end
-
-local function rawCameraTilt(degrees, blendTime)
-  pcall(function()
-    Game.GetCameraSystem():SetCameraTilt(degrees, blendTime)
-  end)
-end
+-- V's velocity through her locomotion component, and the camera roll (C2WS-T82: PlayerGlue).
+local setLinearVelocity = PlayerGlue.SetLinearVelocity
+local rawCameraTilt = PlayerGlue.SetCameraTilt
 
 -- ---------------------------------------------------------------------------------------------
 -- Polish (C2WS-T13): eased camera tilt and impact feedback
@@ -1068,19 +1049,7 @@ local function easeInOut(t)
   return t * t * (3.0 - 2.0 * t)
 end
 
-local function fppCamera()
-  local player = Game.GetPlayer()
-  if player == nil then return nil end
-  local ok, cam = pcall(function() return player:GetFPPCameraComponent() end)
-  if ok then return cam end
-  return nil
-end
-
-local function setFov(value)
-  local cam = fppCamera()
-  if cam == nil then return false end
-  return pcall(function() cam:SetFOV(value) end)
-end
+local setFov = PlayerGlue.SetFov
 
 -- Ends every FOV effect (punch and speed FOV) at once, putting the player's base FOV back exactly.
 local function endFovPunch()
@@ -1095,10 +1064,8 @@ end
 local function captureFovBase()
   local fx = WebSlinger.fx
   if fx.fovBase ~= nil then return true end
-  local cam = fppCamera()
-  local ok, base = false, nil
-  if cam ~= nil then ok, base = pcall(function() return cam:GetFOV() end) end
-  if ok and type(base) == "number" then
+  local base = PlayerGlue.GetFov()
+  if base ~= nil then
     fx.fovBase, fx.fovApplied = base, base
     return true
   end
@@ -1808,15 +1775,7 @@ local CLIMB_GODMODE_REASON = "WebSlinger.Climb"
 local function setClimbInvulnerable(player, on)
   local c = WebSlinger.climbing
   if on == c.invulnerable then return end
-  local ok = pcall(function()
-    local gms = Game.GetGodModeSystem()
-    local id = player:GetEntityID()
-    if on then
-      gms:AddGodMode(id, gameGodModeType.Invulnerable, CName.new(CLIMB_GODMODE_REASON))
-    else
-      gms:RemoveGodMode(id, gameGodModeType.Invulnerable, CName.new(CLIMB_GODMODE_REASON))
-    end
-  end)
+  local ok = PlayerGlue.SetInvulnerable(player, on, CLIMB_GODMODE_REASON)
   if ok then
     c.invulnerable = on
   else
@@ -2111,7 +2070,7 @@ local function updateWallProbe()
   end
 
   local pos = player:GetWorldPosition()
-  local fwd = player:GetWorldForward()
+  local fwd = PlayerGlue.Facing(player)
   local flat = normalized(Vector4.new(fwd.x, fwd.y, 0.0, 0.0)) or Vector4.new(0.0, 1.0, 0.0, 0.0)
   local origin = vec4(pos.x, pos.y, pos.z + WebSlinger.probeHeight)
 
@@ -2228,14 +2187,7 @@ end
 -- Projects a world point to screen pixels. Returns nil when the point is behind the camera or
 -- far off-screen.
 local function worldToScreen(point)
-  local camera = Game.GetCameraSystem()
-  if camera == nil then return nil end
-  local ndc = camera:ProjectPoint(point)
-  if ndc == nil or ndc.z <= 0 or math.abs(ndc.x) > 1.5 or math.abs(ndc.y) > 1.5 then
-    return nil
-  end
-  local width, height = GetDisplayResolution()
-  return (ndc.x + 1.0) * 0.5 * width, (1.0 - ndc.y) * 0.5 * height
+  return PlayerGlue.WorldToScreen(point, 1.5, true)
 end
 
 local function drawWorldLine(drawList, a, b, color, thickness)
@@ -2275,18 +2227,13 @@ end
 -- points far off-screen (ImGui clips the line to the display), so a long cable whose anchor sits
 -- above the top edge of the view still draws its visible part instead of vanishing entirely.
 local function projectInFront(point)
-  local camera = Game.GetCameraSystem()
-  if camera == nil then return nil end
-  local ndc = camera:ProjectPoint(point)
-  if ndc == nil or math.abs(ndc.x) > 100.0 or math.abs(ndc.y) > 100.0 then return nil end
-  local width, height = GetDisplayResolution()
-  return (ndc.x + 1.0) * 0.5 * width, (1.0 - ndc.y) * 0.5 * height
+  return PlayerGlue.WorldToScreen(point, 100.0, false)
 end
 
 -- Camera position estimate and unit axes (forward, right, up) for the cable, or nil.
 local function ropeCamera(s, rc)
-  local ok, fwd = pcall(function() return Game.GetCameraSystem():GetActiveCameraForward() end)
-  if not ok or fwd == nil then return nil end
+  local fwd = PlayerGlue.CameraForward()
+  if fwd == nil then return nil end
   local flen = math.sqrt(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z)
   if flen < 1e-4 then return nil end
   local f = { x = fwd.x / flen, y = fwd.y / flen, z = fwd.z / flen }
@@ -2457,10 +2404,7 @@ end
 -- the opt-in raycast debug lines are in-world visuals and still draw with the overlay closed.
 WebSlinger.overlayOpen = false
 -- C2WS-T47: seed from the live state, since a "Reload all mods" with the overlay open never fires onOverlayOpen.
-do
-  local okVis, vis = pcall(function() return CET and CET.IsOverlayVisible and CET.IsOverlayVisible() end)
-  if okVis and vis then WebSlinger.overlayOpen = true end
-end
+if PlayerGlue.IsOverlayVisible() then WebSlinger.overlayOpen = true end
 registerForEvent("onOverlayOpen", function() WebSlinger.overlayOpen = true end)
 registerForEvent("onOverlayClose", function() WebSlinger.overlayOpen = false end)
 
