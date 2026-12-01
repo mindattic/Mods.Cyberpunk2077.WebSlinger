@@ -140,4 +140,4 @@ Wall-run, wall-jump and climb, chained into the swing.
 | Date | Change to scope | Ticket |
 |---|---|---|
 | 2026-11-30 | Specification written from README, BIBLE, DESIGN, code and the ticket history. The four Spider-Man 2 extras the reset closed as "future" (C2WS-T37..T40) are the finished mod's last milestone, MS-155, under the owner's "design the complete product" direction. | MAT-T400 |
-| 2026-11-30 | MAT-T462 source-to-sea pass: 2 renamed (C2WS-T27, C2WS-T52; the "Traversal fixes" epic reworded as the outcome "Wall traversal works as described"), 0 buckets dissolved, 1 requires added (MS-155 work after the MS-83 Nexus upload), 0 platform re-points | MAT-T474 |
+| 2026-11-30 | MAT-T462 single-source pass: 2 renamed (C2WS-T27, C2WS-T52; the "Traversal fixes" epic reworded as the outcome "Wall traversal works as described"), 0 buckets dissolved, 1 requires added (MS-155 work after the MS-83 Nexus upload), 0 platform re-points | MAT-T474 |
