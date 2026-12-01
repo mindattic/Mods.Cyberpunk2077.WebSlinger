@@ -31,7 +31,7 @@ onto Cyberpunk 2077's V and Mantis Blades instead of web-shooters.
 
 ## Wall detection (C2WS-T4)
 
-`WebSlinger.ExecuteSmartRaycast(origin, direction, maxDistance)` in `init.lua` is the one source
+`WebSlinger.ExecuteSmartRaycast(origin, direction, maxDistance)` in `modules/Raycast.lua` is the one source
 of truth for "is there a wall here, which way does it face". It uses CET's exposed
 `Game.GetSpatialQueriesSystem():SyncRaycastByCollisionGroup(from, to, group, staticOnly, dynamic)`
 against the `Static` and `Terrain` collision groups, keeps the nearest hit, and returns
@@ -474,7 +474,7 @@ document the gap, ship the CET-only version.
 - "You know who I am." ... "Your friendly neighborhood Spider-Man." (Spider-Man to Mary Jane,
   Moondance Diner, *Spider-Man*, 2002; punctuation per transcripts, no shooting script checked)
 
-Both appear unaltered in `PeterText.body` in `init.lua`; the overlay shows a one-line credit under
+Both appear unaltered in `PeterText.body` in `modules/PeterText.lua`; the overlay shows a one-line credit under
 the bubble. Not yet verified in-game: open the overlay and confirm the whole message is readable
 without clipping at 1080p and 4K, the header reads 'Peter Parker', and both quotes appear as above.
 
@@ -662,7 +662,7 @@ else" requirement, so it is left as a follow-up needing its own explicit go-ahea
 
 ### What ships: hand-anchored swing line
 
-`monowireHandPoint()` (init.lua, called by `drawRope()`) starts the swing line at V's right-hand
+`monowireHandPoint()` (`modules/Rope.lua`, called by `drawRope()`) starts the swing line at V's right-hand
 attachment slot. On each new swing it tries the `WebSlinger.monowire.components` x `slots`
 candidates (`Item_Attachment_Slot` / `RightHand`, `WeaponRight`, ... ) once, caches the first that
 returns a plausible transform (within `MaxSlotOffset` of the expected hand), and reads it every

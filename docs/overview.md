@@ -87,17 +87,25 @@ It writes `dist/WebSlinger-<version>.zip`, with the version read from `version` 
 
 ```
 bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/init.lua
+bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/modules/*.lua
 ```
 
 Only git-tracked `.lua` files under that folder go in (git-add a new file before building), so
 docs, dev files and runtime state like CET's `db.sqlite3` never ship. The script checks the result
 (forward-slash entry names, every entry under the mod folder, `init.lua` directly inside it) and
-prints the file list. `dist/` is in `.gitignore`. A quick syntax check of the file is
-`luac -p bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/init.lua`.
+prints the file list. `dist/` is in `.gitignore`. A quick syntax check is `luac -p` on `init.lua`
+and every file in `modules/`.
 
 ## Repository layout
 
-- `bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/init.lua`: the whole mod — wall-detection
-  raycast, traversal state machine, web-sling, wall-climb and wall-run, and the debug overlay.
+- `bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/init.lua`: the composition root — builds the
+  mod object, installs every module, routes the one Jump press and runs the CET event handlers in
+  one frame order.
+- `bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/modules/`: one module per behaviour, each
+  drawing its own section of the settings window: `StateMachine`, `Raycast` (wall detection),
+  `Sling` and `Anchor` (the web-swing), `Rope` (the drawn cable), `WallImpact`, `Climb`, `WallRun`,
+  `WallJump`, `CameraFx` (tilt, shake, FOV), `PeterText` (the intro); shared: `Input` (the one
+  reader of move and Jump), `PlayerGlue` (every game read and write of V and her camera),
+  `VecMath`, `WorldDraw`.
 - `tools/package.ps1`: builds the Vortex-ready release zip into `dist/`.
 - `docs/`: design notes and the ticket log.

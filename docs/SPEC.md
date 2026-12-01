@@ -93,10 +93,12 @@ Wall-run, wall-jump and climb, chained into the swing.
 **Built membrane** — C2WS-T80: `init.lua`'s event handlers and frame order join E1 to E3 (R17); shutdown restores god
 mode, FOV and tilt (0d46c3a). C2WS-T21 (the head-on latch, 6d47017) is seated under F2.1.
 
-**Debt from the comb (MAT-T484)**: the whole mod is one 2,797-line `init.lua`. C2WS-T81 removes switched-off paths,
-debug buttons and stale comments; C2WS-T82 puts the game reads (camera forward written three times) in one glue module;
-C2WS-T83 reads Jump in one input module; C2WS-T84 splits the file into modules per behaviour, leaving the composition
-root (requires T81 to T83). Lua parse plus the zip build stand in for a build (R15); the in-game check is the owner's.
+**Debt from the comb (MAT-T484)**, all built: the whole mod was one 2,797-line `init.lua`. C2WS-T81 removed
+switched-off paths, debug buttons and stale comments (efc282e); C2WS-T82 put the game reads (camera forward written
+three times) in `modules/PlayerGlue.lua` (bdd0971); C2WS-T83 reads Jump once in `modules/Input.lua` (aedfd54);
+C2WS-T84 split the file into one module per behaviour, each drawing its own settings section, leaving `init.lua` as the
+192-line composition root (17cd1f0, 6b87b10, 843a9d6, 2d94ba6). Lua parse plus the zip build stand in for a build
+(R15); no recorded in-game run exists after the split, so the in-game check is the owner's (R81).
 
 ### E4. Wall traversal works as described — C2WS-T52 — MS-83
 #### F4.1 Head-on wall latch — C2WS-T53 — MS-83
@@ -158,3 +160,4 @@ zip); the 2.0.0 sign-off C2WS-T76 requires C2WS-T88 (R51).
 | 2026-11-30 | Specification written from README, BIBLE, DESIGN, code and the ticket history. The four Spider-Man 2 extras the reset closed as "future" (C2WS-T37..T40) are the finished mod's last milestone, MS-155, under the owner's "design the complete product" direction. | MAT-T400 |
 | 2026-11-30 | MAT-T462 single-source pass: 2 renamed (C2WS-T27, C2WS-T52; the "Traversal fixes" epic reworded as the outcome "Wall traversal works as described"), 0 buckets dissolved, 1 requires added (MS-155 work after the MS-83 Nexus upload), 0 platform re-points | MAT-T474 |
 | 2026-12-01 | Build-up plan phase: init.lua read (the ledger cannot see bin/); built C2WS-T78, T79, membrane T80, T21 seated; debt T81 to T84; membranes T85 to T88 | MAT-T484 |
+| 2026-12-01 | Build-up build phase: debt C2WS-T81 to T84 built (no scope change: switched-off paths removed, init.lua split into 15 modules plus the composition root) | C2WS-T84 |

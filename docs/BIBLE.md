@@ -26,14 +26,16 @@ Mantis Blades wall-climb, all on the game's own Jump.
 ```
 CET overlay (Enabled tick, sliders, debug) 
         |
-init.lua: input observe (PlayerPuppet OnAction) -> traversal state machine
+init.lua (composition root): Input (one PlayerPuppet OnAction listener) -> traversal state machine
           NONE / SLINGING / WALLRUN / CLIMBING ...  -> raycasts (wall detection, anchor search)
           -> velocity / teleport writes, camera FOV and tilt, drawn swing line
 tools/package.ps1 -> dist/WebSlinger-<version>.zip (game-rooted, git-tracked .lua only)
 ```
 ### 4.1 Modules
-One file, `bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/init.lua` (~2,800 lines): wall detection, state
-machine, swing physics (`UpdateGrapplePhysics`), wall-run, wall-jump, wall-latch and climb, polish, overlay.
+`bin/x64/plugins/cyber_engine_tweaks/mods/WebSlinger/init.lua` is the composition root (installs the modules,
+routes Jump, runs the CET handlers in one frame order); `modules/` holds one file per behaviour, each drawing its
+own overlay section (C2WS-T84): StateMachine, Raycast, Sling, Anchor, Rope, WallImpact, Climb, WallRun, WallJump,
+CameraFx, PeterText; shared: Input (C2WS-T83), PlayerGlue (C2WS-T82), VecMath, WorldDraw.
 ### 4.2 Domain model
 Anchor, web (fixed-length rope), swing arc, wall normal, traversal state, tunables (`cfg`).
 ### 4.3 Key services
