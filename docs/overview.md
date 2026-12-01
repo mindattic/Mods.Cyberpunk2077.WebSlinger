@@ -6,20 +6,31 @@ Night City.
 
 ## Status
 
-In progress. Wall-climb, wall-run, and a base web-sling are implemented and playable; wall-jump
-and further polish are still open. See [`docs/DESIGN.md`](docs/DESIGN.md) for the planned
-mechanics and [`docs/USER_STORIES.md`](docs/USER_STORIES.md) for the ticket log.
+1.0.0 is built (`dist/WebSlinger-1.0.0.zip`, played in game) and not yet on Nexus; the page text is
+[`NEXUS_PAGE.md`](NEXUS_PAGE.md). The head-on latch from a standing jump is reported not working
+(C2WS-T27). Since that zip, the master switch lets go of every move (C2WS-T78) and the code was
+refactored into `modules/` with no intended behaviour change (C2WS-T81 to T84); that code needs one
+in-game run before the zip is rebuilt for upload. See [`DESIGN.md`](DESIGN.md) for how each move
+works and [`USER_STORIES.md`](USER_STORIES.md) for the ticket log.
 
-## Planned mechanics
+## What 1.0.0 ships
 
-- **Wall climb** — holding the Mantis Blades melee stance against a qualifying wall surface
-  switches V into a climb state instead of bouncing off.
-- **Wall run** — approaching a wall at speed with sufficient lateral velocity triggers a
-  horizontal run along it instead of a climb.
-- **Wall jump** — jumping off a wall-run or wall-climb state launches V with an outward+upward
-  impulse, chainable between two facing walls.
-- **Web-sling** — firing a cable anchor at a nearby structure and reeling in a swing arc,
-  mirroring *Spider-Man 2*'s web-swing feel rather than CP77's existing grapple hook.
+Every move is on the game's own **Jump**; nothing to bind.
+
+- **Web-swing:** mid-air, tap jump to shoot a web at the crosshair; V is tugged in, then swings on a
+  fixed-length rope that keeps her speed through the bottom of the arc, steered by the camera. Tap
+  again to let go with the momentum, near the bottom for a boosted release. A low arc skims the
+  street; when the crosshair misses, an auto-anchor looks above and ahead.
+- **Wall-run:** jump with a wall at V's side, or glance off one mid-swing at speed. Up to 3 seconds,
+  camera tilted away from the wall; hold back to brake.
+- **Wall-climb (Mantis Blades flavour, no cyberware needed):** hit a wall head-on mid-swing (or jump
+  facing one) to latch on; climb with the movement keys, mantle over the top, no fall damage while
+  on the wall.
+- **Wall-jump:** jump off a climb or a wall-run; the next wall caught chains between facing walls.
+- **Look and feel:** a glowing cable from V's hand, speed FOV, impact shake and FOV punch.
+- **Peter Parker's text:** an on-screen phone-style message explaining the moves, sent from the
+  WebSlinger window.
+- Every tunable is a slider in the WebSlinger window, which shows only with the CET overlay open.
 
 ## Scope
 
@@ -29,11 +40,10 @@ Spider-Man 2's moves (web zip, dive, web wings, corner whip) and finishes the mo
 
 ## Target platform
 
-- Cyberpunk 2077 (patch/version TBD, pinned once implementation starts)
+- Cyberpunk 2077 2.x (PC)
 - [Cyber Engine Tweaks](https://github.com/maximegmd/CyberEngineTweaks) (Lua) for input hooks,
-  state machine, and debug UI
-- [RED4ext](https://github.com/WopsS/RED4ext) native plugin, if CET's Lua hooks prove insufficient
-  for the movement/physics work (TBD — see `docs/DESIGN.md`)
+  the state machine, physics writes and the settings window. CET Lua has done everything so far,
+  so no RED4ext plugin, redscript or archive is used (C2WS-LAW-1).
 
 ## Requirements
 
