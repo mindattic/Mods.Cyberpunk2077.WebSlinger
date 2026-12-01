@@ -185,8 +185,8 @@ and anchor elevation `theta` above V's hand (gravity's component along `u` is `-
 about 32 m: the swing radius is close to the aimed distance, which is what makes it read as a swing.
 If V was already carrying more speed toward the anchor than the tug (the top-up keeps it), the take-up
 grows with it (30 m/s inward would be 7.5 m), so `PropelMinRopeFraction` (0.75) caps it at a quarter
-of the rope: never shorter than 15 m on a 20 m anchor or 26 m on a 35 m one. With `reelSpeed` 0
-the rope then keeps that length, and V can only get closer to the anchor than the rope by flying
+of the rope: never shorter than 15 m on a 20 m anchor or 26 m on a 35 m one. The rope then keeps
+that length (only the ground skim shortens it), and V can only get closer to the anchor than the rope by flying
 slack toward it, which needs inward speed the catch has just removed: no typical 20-35 m swing ends
 on `anchorReachDistance` any more (it stays as a safety stop for slack flights past a close anchor).
 
@@ -207,9 +207,9 @@ while grappling (`deltaTime` clamped to 50 ms):
 4. Damping as a brake only and a speed clamp: `damping` (0.02/s, slider) bleeds speed only above
    `dampingFloorSpeed` (30 m/s, slider), and never below it, so cruising swings are never slowed by
    it; `maxSpeed` (40 m/s) still clamps. The post-release carry uses the same brake.
-5. Reel-in: off by default since C2WS-T32 (`reelSpeed` 0, slider kept for experiments). The swing
-   is a fixed-length pendulum after the propel phase; during that phase the rope shortens to follow
-   V in (above).
+5. No reel-in: the swing is a fixed-length pendulum after the propel phase (C2WS-T32; the
+   switched-off continuous reel-in and its slider were removed by C2WS-T81); during that phase the
+   rope shortens to follow V in (above).
 6. Rope constraint: if the hand point ends up beyond rope length it is put back on the sphere
    around the anchor and the outward radial velocity is removed. That is the pendulum: gravity
    plus a taut rope gives an arc, never a straight pull to the point. When the rope was already
@@ -593,14 +593,14 @@ The end-to-end pass found and fixed three leaks between the mechanics:
    (wall catch and chain check against the stale launch wall). `SLINGING`'s `onEnter` now clears it.
 
 **Verification aid.** `SetState` keeps the last 16 transitions in `WebSlinger.transitionLog` (shown
-under "Transition log" in the debug panel, with a Clear button) and counts any `SLINGING` entry
-whose previous state was not `NONE` (`slingWithoutNone`, also printed as a WARNING line). It must
-stay 0; only the debug Force state buttons can raise it on purpose.
+under "Transition log" in the debug panel, with a Clear button). Every `SLINGING` entry comes from
+`NONE`, so the log shows a `NONE` between every two `SLINGING` entries. (The debug Force state
+buttons and the `slingWithoutNone` counter they alone could raise were removed by C2WS-T81.)
 
 Not yet verified in-game (the implementing agent could not run the game). Outstanding check from
 the ticket, in one continuous take: swing -> wall-run -> wall-jump -> swing again ->
 wall-latch-climb -> climb-jump -> swing again, with no scripting error, no stuck state, and the
-transition log showing a `NONE` between every two `SLINGING` entries (counter still 0).
+transition log showing a `NONE` between every two `SLINGING` entries.
 
 ## Polish: camera tilt easing, impact feedback (C2WS-T13)
 
@@ -623,12 +623,12 @@ shake plays.
 **Input lag.** Idle ticks return immediately; an animating tick is a handful of arithmetic ops and
 at most two engine writes, and nothing in the input path (key/jump observers, state changes) waits
 on it. Its own cost is timed (`fx.costMs`) and shown in the panel next to the T1 frame-time counter;
-the "Polish" checkbox turns it all off (back to the flat engine-blended tilt, no impulses) so the
-"Frame" readout can be compared with polish on and off. Tunables live in `WebSlinger.polish`.
+the "Polish" checkbox that turned it all off (back to the flat engine-blended tilt) was removed by
+C2WS-T81, since polish is always on. Tunables live in `WebSlinger.polish`.
 
 Not yet verified in-game (the implementing agent could not run the game). Outstanding checks: the
 tilt eases in and out with no snap; the shake and FOV punch read on a latch and a wall-jump; the
-"Frame" counter stays at its polish-off baseline with polish on.
+"Frame" counter does not move while polish animates.
 
 ## Monowire visual on V's hand (C2WS-T26)
 
@@ -670,8 +670,8 @@ draw frame. If none resolves, or a reading is implausible, the line falls back t
 shoulder height (`sling.handHeight`), `FallbackReach` metres toward the anchor. Swing physics are
 unchanged; only where the line is drawn from moves. Every engine call is `pcall`-guarded.
 
-Debug panel: **Monowire: swing line starts at V's hand** (off = the old fixed start point) and
-**Hand anchor source** (the component/slot in use, or `estimate`).
+Debug panel: **Monowire: swing line starts at V's hand, source:** the component/slot in use, or
+`estimate` (the switch back to the old fixed start point was removed by C2WS-T81).
 
 ### Verification status
 

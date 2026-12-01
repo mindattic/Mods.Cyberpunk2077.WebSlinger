@@ -1,15 +1,15 @@
 -- WebSlinger: Mantis Blade wall-climb, wall-run/jump, and web-sling traversal for Cyberpunk 2077.
 -- This file provides the wall-detection raycast utility (C2WS-T4) every mechanic builds on, plus
 -- its debug overlay, the traversal state machine (C2WS-T5: States + SetState with per-state
--- onEnter/onExit hooks), and the web-sling base (C2WS-T6: hold-to-swing hotkey, cone anchor
--- search, rope-constrained pendulum physics, release with momentum carry), and the wall-impact
--- angle check during a swing (C2WS-T7: latch vs. wall-run hand-off), and the wall-run itself
--- (C2WS-T9: wall-parallel run velocity, sticky force, camera tilt, manual jump-key trigger), and the
--- wall-jump off a climb or wall-run, chainable between facing walls (C2WS-T11), and the
--- end-to-end re-sling loop pass (C2WS-T12: state-leak fixes plus a transition log), and the polish
--- pass (C2WS-T13: eased wall-run camera tilt, impact shake + FOV punch on latch and wall-jump), and
--- the tap-only web (C2WS-T30: jump tap shoots at the crosshair with a propel-then-elastic attach and
--- taps again to let go; it replaced T6's hold-to-swing bind and cone search). See
+-- onEnter/onExit hooks), the web-sling (a jump tap mid-air shoots at the crosshair with a
+-- propel-then-elastic attach, C2WS-T30; a fixed-length pendulum that keeps its speed, C2WS-T32;
+-- ground skim, C2WS-T33; auto-anchor, C2WS-T34; another tap lets go, boosted near the bottom of the
+-- arc, C2WS-T35; release with momentum carry), the wall-impact angle check during a swing (C2WS-T7:
+-- latch vs. wall-run hand-off), the wall-climb (C2WS-T8), the wall-run (C2WS-T9: wall-parallel run
+-- velocity, sticky force, camera tilt, manual jump-key trigger), the wall-jump off a climb or
+-- wall-run, chainable between facing walls (C2WS-T11), the re-sling loop's transition log
+-- (C2WS-T12), the camera polish (C2WS-T13: eased wall-run tilt, impact shake + FOV punch; C2WS-T36:
+-- speed FOV), the drawn cable (C2WS-T25, T26) and the Peter Parker intro text (C2WS-T17). See
 -- docs/DESIGN.md in the repo root for the states, the raycast API notes, and the design decisions.
 
 -- Traversal states (C2WS-T5). Every mechanic reads and changes the current state only through
@@ -21,7 +21,7 @@ local States = {
   SLINGING = "SLINGING",
 }
 
--- Display/iteration order for the debug panel.
+-- Every state, for building the per-state hook table below.
 local STATE_ORDER = { States.NONE, States.CLIMBING, States.WALLRUNNING, States.SLINGING }
 
 -- How many recent transitions the debug panel's transition log keeps (C2WS-T12).
@@ -36,7 +36,6 @@ local WebSlinger = {
   lastTransition = nil, -- { from, to, clock, wallTime } of the most recent SetState, nil if none yet
   transitionCount = 0,
   transitionLog = {},    -- last TRANSITION_LOG_SIZE transitions, oldest first, for the debug panel (C2WS-T12)
-  slingWithoutNone = 0,  -- SLINGING entries not coming from NONE; must stay 0 (C2WS-T12)
 
   debugRaycast = false,  -- "Debug: show wall raycast" checkbox
   probeDistance = 3.0,   -- metres the forward wall probe reaches
@@ -85,8 +84,7 @@ local WebSlinger = {
     gravity = 9.81 * 1.6,       -- swing gravity; a bit heavier than real for a snappier arc
     damping = 0.02,             -- fraction of velocity bled per second, only above dampingFloorSpeed
     dampingFloorSpeed = 30.0,   -- damping is a brake near maxSpeed: it never bleeds speed below this
-    reelSpeed = 0.0,            -- continuous reel-in after the propel (0 = fixed-length pendulum, C2WS-T32)
-    minRopeLength = 6.0,        -- neither the propel nor the reel shortens the rope below this
+    minRopeLength = 6.0,        -- neither the propel nor the ground skim shortens the rope below this
     -- Speed through the bottom (C2WS-T32): a small tangential push along V's swing direction while
     -- the rope is within BottomPumpWindowDeg of straight down, strongest at the very bottom.
     BottomPumpAccel = 2.5,      -- m/s^2 at the bottom of the arc, fading linearly to 0 at the window edge
@@ -348,7 +346,7 @@ function WebSlinger.ExecuteSmartRaycast(origin, direction, maxDistance)
 end
 
 -- Per-state hook pair. onExit(oldState) runs on the state being left, then onEnter(newState) on
--- the state being entered. Stubs for now; later mechanics fill these in.
+-- the state being entered. Each mechanic below sets its own state's pair; NONE keeps the no-ops.
 local function noop() end
 local StateHooks = {}
 for _, name in ipairs(STATE_ORDER) do
@@ -381,17 +379,12 @@ function WebSlinger.SetState(newState)
   }
   print(string.format("[WebSlinger] state %s -> %s (#%d)", oldState, newState, WebSlinger.transitionCount))
 
-  -- Re-sling loop check (C2WS-T12): every swing must start from NONE, so a SLINGING entry from
-  -- any other state is state leakage (only the debug Force state buttons can do it on purpose).
+  -- Re-sling loop log (C2WS-T12): every swing starts from NONE, so the log shows a NONE between
+  -- every two SLINGING entries.
   local log = WebSlinger.transitionLog
   log[#log + 1] = string.format("#%d %s %s -> %s", WebSlinger.transitionCount,
     WebSlinger.lastTransition.wallTime, oldState, newState)
   if #log > TRANSITION_LOG_SIZE then table.remove(log, 1) end
-  if newState == States.SLINGING and oldState ~= States.NONE then
-    WebSlinger.slingWithoutNone = WebSlinger.slingWithoutNone + 1
-    print(string.format("[WebSlinger] WARNING: SLINGING entered from %s, not NONE (#%d)",
-      oldState, WebSlinger.slingWithoutNone))
-  end
 
   local exitHook = StateHooks[oldState] and StateHooks[oldState].onExit
   if exitHook then exitHook(oldState) end
@@ -669,14 +662,14 @@ local function releaseSling(reason, carry)
 end
 
 --- Advances the swing by deltaTime seconds: gravity, steering, the bottom-of-arc pump, damping
--- (brake only), the optional reel-in, the rope constraint (pendulum), collision, then writes V's
+-- (brake only), the ground skim, the rope constraint (pendulum), collision, then writes V's
 -- position. Runs every onUpdate tick while WebSlinger.IsGrappling. During the attach propel phase
 -- (C2WS-T30, swing.propelling) the rope also shortens to follow V in as she is tugged toward the
 -- anchor, so it never goes slack; the phase ends after sling.PropelDuration or once the rope is down
 -- to max(minRopeLength, PropelMinRopeFraction x its start length), whichever comes first, and the
 -- leftover inward speed is dropped there (the web "catches") so the pendulum starts on a taut rope,
--- never slower than V attached (C2WS-T32). After that the rope keeps its length (reelSpeed 0) and
--- the pendulum keeps its speed: see docs/DESIGN.md. Ends the swing (SetState NONE) on reaching the
+-- never slower than V attached (C2WS-T32). After that the rope keeps its length (only the ground
+-- skim shortens it) and the pendulum keeps its speed: see docs/DESIGN.md. Ends the swing (SetState NONE) on reaching the
 -- anchor, landing, or the safety time cap; letting go otherwise is only ever a jump tap.
 function WebSlinger.UpdateGrapplePhysics(deltaTime)
   local s, cfg = WebSlinger.swing, WebSlinger.sling
@@ -746,12 +739,6 @@ function WebSlinger.UpdateGrapplePhysics(deltaTime)
     end
   end
 
-  -- Optional reel-in (reelSpeed, 0 by default since C2WS-T32: the swing is a fixed-length
-  -- pendulum). Never lengthens a rope that started shorter than minRopeLength.
-  if cfg.reelSpeed > 0.0 and s.ropeLength > cfg.minRopeLength then
-    s.ropeLength = math.max(cfg.minRopeLength, s.ropeLength - cfg.reelSpeed * dt)
-  end
-
   -- Ground skim (C2WS-T33): the bottom of this pendulum is straight below the anchor, one rope length
   -- down, and V's feet hang handHeight under the hand, so the arc's lowest feet height is
   -- lowZ = anchor.z - ropeLength - handHeight (world z up). Probe straight down from V's chest for the
@@ -760,7 +747,7 @@ function WebSlinger.UpdateGrapplePhysics(deltaTime)
   -- the clearance (never below minRopeLength, at most SkimShortenRate x dt per tick, never longer).
   -- E.g. anchor at z 14, ground at z 0, rope 14 m: lowZ = 14 - 14 - 1.5 = -1.5, under the 1.0 m
   -- clearance, so the rope heads for 14 - 1.5 - 1.0 = 11.5 m. This runs after keepSpeed was recorded,
-  -- like the reel: the projection below pulls V in by the shortening and keepSpeed then restores her
+  -- so the projection below pulls V in by the shortening and keepSpeed then restores her
   -- speed, so the shortening itself costs no tangential speed. The probe only reaches as far as a
   -- ground that would matter (down to lowZ - GroundClearance).
   if not s.propelling then
@@ -1031,11 +1018,10 @@ end
 -- decaying roll shake on top of that and a quick FOV punch (fast rise, eased return). The whole
 -- step is a few arithmetic ops plus at most two pcall'd engine writes, and only while an effect is
 -- live (idle ticks return at once); its own cost is timed for the debug panel next to the T1
--- frame-time counter. Polish off = the pre-T13 behaviour (flat engine-blended tilt, no impulses).
+-- frame-time counter.
 -- ---------------------------------------------------------------------------------------------
 
 WebSlinger.polish = {
-  Enabled = true,          -- master switch for everything below
   ShakeAmplitudeDeg = 2.0, -- peak roll of the impact shake (latch); a jump plays JumpScale of it
   ShakeDuration = 0.22,    -- seconds the shake takes to decay to nothing
   ShakeFrequency = 18.0,   -- shake oscillations per second
@@ -1134,16 +1120,10 @@ local function speedFovTarget()
   return k * p.SpeedFovMaxDeg
 end
 
---- Sets the camera roll target. With polish on, the roll eases there over blendTime (the per-tick
--- write happens in updatePolish); with polish off it is the old flat engine-blended call.
+--- Sets the camera roll target. The roll eases there over blendTime (the per-tick write happens in
+-- updatePolish).
 local function setCameraTilt(degrees, blendTime)
   local fx = WebSlinger.fx
-  if not WebSlinger.polish.Enabled then
-    rawCameraTilt(degrees, blendTime)
-    fx.tilt, fx.tiltFrom, fx.tiltTo, fx.applied = degrees, degrees, degrees, degrees
-    fx.tiltTime, fx.tiltDuration = 0.0, 0.0
-    return
-  end
   fx.tiltFrom, fx.tiltTo = fx.tilt, degrees
   fx.tiltTime, fx.tiltDuration = 0.0, math.max(blendTime or 0.0, 0.0)
 end
@@ -1152,7 +1132,6 @@ end
 -- wall-latch impact). label names the event for the debug panel.
 function WebSlinger.PlayImpactFeedback(strength, label)
   local p, fx = WebSlinger.polish, WebSlinger.fx
-  if not p.Enabled then return end
   fx.shakeTime, fx.shakeAmp = 0.0, p.ShakeAmplitudeDeg * strength
   if p.FovPunchDeg * strength > 0.0 then
     -- Shares the base with the speed FOV: never re-read GetFOV mid-effect (that would save a
@@ -1170,16 +1149,6 @@ end
 -- back). Returns immediately when nothing is animating.
 local function updatePolish(dt)
   local p, fx = WebSlinger.polish, WebSlinger.fx
-  if not p.Enabled then
-    -- Switched off mid-effect: snap everything to its resting value once.
-    if fx.shakeTime ~= nil or fx.fovBase ~= nil or fx.applied ~= fx.tiltTo then
-      fx.shakeTime = nil
-      endFovPunch()
-      fx.tilt, fx.applied, fx.tiltDuration = fx.tiltTo, fx.tiltTo, 0.0
-      rawCameraTilt(fx.tiltTo, 0.0)
-    end
-    return
-  end
   local tiltBusy = fx.tilt ~= fx.tiltTo or fx.applied ~= fx.tiltTo
   if not tiltBusy and fx.shakeTime == nil and fx.fovBase == nil
     and (WebSlinger.state ~= States.SLINGING and not WebSlinger.swing.carry) then return end
@@ -1632,7 +1601,7 @@ end
 -- release is boosted first (Spider-Man 2's swing jump); anywhere else s.vel is left exactly as is,
 -- which is C2WS-T30's plain release. Returns true if the release was boosted.
 --
--- Angle from bottom (same measure as C2WS-T23's TryBoostLeap, world z up): h = hand - anchor with
+-- Angle from bottom (world z up): h = hand - anchor with
 -- hand = feet + handHeight, and straight below the anchor is (0, 0, -1), so
 -- cos(angle) = h . (0, 0, -1) / |h| = -h.z / |h|.
 --
@@ -1780,7 +1749,7 @@ local function updateSling(dt)
   local state = WebSlinger.state
   if state == States.SLINGING then
     if s.anchor == nil then
-      -- Entered SLINGING without a rope (e.g. the debug Force state button): nothing to swing on.
+      -- Entered SLINGING without a rope: nothing to swing on.
       releaseSling("no anchor", false)
     elseif not WebSlinger.CheckWallCollisionDuringSwing() then
       -- Impact check runs before the physics step, which would otherwise slide V along the wall.
@@ -1815,7 +1784,7 @@ StateHooks[States.SLINGING].onExit = function()
   local s = WebSlinger.swing
   local carry = s.releaseCarry
   if carry == nil then
-    -- Left SLINGING through a direct SetState call (debug button, another mechanic).
+    -- Left SLINGING through a direct SetState call, not releaseSling.
     carry = true
     s.lastRelease = "left SLINGING via SetState"
   end
@@ -1926,15 +1895,8 @@ StateHooks[States.CLIMBING].onEnter = function()
   end
 
   local pos = player:GetWorldPosition()
+  -- Every entry comes through TriggerWallLatch, which records the wall it hit.
   local normal = WebSlinger.wall.normal
-  if normal == nil then
-    -- Entered without an impact (e.g. the debug Force state button): use the wall V is facing.
-    local fwd = player:GetWorldForward()
-    local flat = normalized(Vector4.new(fwd.x, fwd.y, 0.0, 0.0)) or Vector4.new(0.0, 1.0, 0.0, 0.0)
-    local hit, _, hitNormal = WebSlinger.ExecuteSmartRaycast(
-      vec4(pos.x, pos.y, pos.z + cfg.probeHeight), flat, WebSlinger.probeDistance)
-    normal = hit and wallNormalFrom(hitNormal) or nil
-  end
 
   local hitPos, n = nil, nil
   if normal ~= nil then
@@ -2209,7 +2171,6 @@ end
 -- ---------------------------------------------------------------------------------------------
 
 WebSlinger.monowire = {
-  HandAnchor = true,  -- false = old behaviour: the line starts handHeight above V's feet
   -- Player components and slot names tried in order; the first pair that returns a transform wins.
   components = { "Item_Attachment_Slot", "AttachmentSlots", "SlotComponent" },
   slots = { "RightHand", "WeaponRight", "r_hand", "RightArm" },
@@ -2265,7 +2226,6 @@ end
 local function monowireHandPoint()
   local s, m = WebSlinger.swing, WebSlinger.monowire
   local shoulder = vec4(s.pos.x, s.pos.y, s.pos.z + WebSlinger.sling.handHeight)
-  if not m.HandAnchor then return shoulder, false end
 
   local toAnchor = normalized(Vector4.new(s.anchor.x - shoulder.x, s.anchor.y - shoulder.y,
     s.anchor.z - shoulder.z, 0.0))
@@ -2389,14 +2349,12 @@ local function drawRope()
   local cam = ropeCamera(s, rc)
   if cam == nil then return end
   local hand = ropeCameraHandPoint(cam, rc)
-  if WebSlinger.monowire.HandAnchor then
-    -- V's right-hand slot (C2WS-T26) when one resolved; its body-centre estimate sits under the
-    -- first-person camera, so without a slot the camera-relative start above is the better hand.
-    -- Only a real slot reading this frame replaces it: a cached slot whose read fails (or is
-    -- implausible) falls back to that same body-centre estimate, which is not the better hand.
-    local slotHand, fromSlot = monowireHandPoint()
-    if fromSlot then hand = slotHand end
-  end
+  -- V's right-hand slot (C2WS-T26) when one resolved; its body-centre estimate sits under the
+  -- first-person camera, so without a slot the camera-relative start above is the better hand.
+  -- Only a real slot reading this frame replaces it: a cached slot whose read fails (or is
+  -- implausible) falls back to that same body-centre estimate, which is not the better hand.
+  local slotHand, fromSlot = monowireHandPoint()
+  if fromSlot then hand = slotHand end
 
   -- Near-plane clip: depth along the camera forward, keep only the part in front of nearClip.
   local c, f = cam.pos, cam.f
@@ -2534,7 +2492,7 @@ registerForEvent("onOverlayOpen", function() WebSlinger.overlayOpen = true end)
 registerForEvent("onOverlayClose", function() WebSlinger.overlayOpen = false end)
 
 registerForEvent("onInit", function()
-  print("[WebSlinger] loaded (wall raycast utility, state machine, web-sling base)")
+  print("[WebSlinger] loaded (web-sling, wall-run, wall-jump and climb on Jump)")
   observeClimbInput()
   observeWallRunJump()
 end)
@@ -2615,27 +2573,12 @@ registerForEvent("onDraw", function()
 
   -- Re-sling loop verification (C2WS-T12): the recent transitions, newest last. A clean
   -- swing -> run -> jump -> swing take shows a NONE between every two SLINGING entries.
-  ImGui.Text(string.format("SLINGING entered without NONE: %d", WebSlinger.slingWithoutNone))
   if ImGui.CollapsingHeader("Transition log") then
     for _, line in ipairs(WebSlinger.transitionLog) do
       ImGui.Text(line)
     end
     if ImGui.Button("Clear transition log") then
       WebSlinger.transitionLog = {}
-      WebSlinger.slingWithoutNone = 0
-    end
-  end
-
-  -- Debug: force each state. ImGui.Button is true only on the click frame, so each click yields at
-  -- most one SetState call; clicking the current state is a no-op.
-  ImGui.Text("Force state:")
-  for i, name in ipairs(STATE_ORDER) do
-    if i > 1 then ImGui.SameLine() end
-    if ImGui.Button(name) then
-      -- A forced CLIMBING has no impact: drop any earlier latch/run's wall normal so the CLIMBING
-      -- enter hook probes the wall V is facing instead of a stale one.
-      if name == States.CLIMBING and WebSlinger.state ~= States.CLIMBING then WebSlinger.wall.normal = nil end
-      WebSlinger.SetState(name)
     end
   end
 
@@ -2700,7 +2643,6 @@ registerForEvent("onDraw", function()
   cfg.AttachPropelSpeed = ImGui.SliderFloat("Attach propel speed", cfg.AttachPropelSpeed, 0.0, 35.0)
   cfg.PropelDuration = ImGui.SliderFloat("Propel duration", cfg.PropelDuration, 0.0, 1.0)
   cfg.PropelMinRopeFraction = ImGui.SliderFloat("Propel min rope fraction", cfg.PropelMinRopeFraction, 0.3, 1.0)
-  cfg.reelSpeed = ImGui.SliderFloat("Reel speed", cfg.reelSpeed, 0.0, 15.0)
   cfg.BottomPumpAccel = ImGui.SliderFloat("Bottom pump accel", cfg.BottomPumpAccel, 0.0, 10.0)
   cfg.BottomPumpWindowDeg = ImGui.SliderFloat("Bottom pump window (deg)", cfg.BottomPumpWindowDeg, 0.0, 60.0)
   cfg.GroundClearance = ImGui.SliderFloat("Ground clearance", cfg.GroundClearance, 0.0, 5.0)
@@ -2763,7 +2705,7 @@ registerForEvent("onDraw", function()
   -- Polish (C2WS-T13). Compare "Frame" above with this on and off: the polish cost must not move it.
   ImGui.Separator()
   local pp, fx = WebSlinger.polish, WebSlinger.fx
-  pp.Enabled = ImGui.Checkbox("Polish: eased tilt + impact shake/FOV punch + speed FOV", pp.Enabled)
+  ImGui.Text("Polish: eased tilt + impact shake/FOV punch + speed FOV")
   ImGui.Text(string.format("Polish cost: %.3f ms/tick (while animating)   Roll: %.1f deg", fx.costMs, fx.applied))
   ImGui.Text("Last impact feedback: " .. tostring(fx.lastImpulse))
   wr.CameraTiltTime = ImGui.SliderFloat("Wall-run tilt ease time", wr.CameraTiltTime, 0.0, 1.0)
@@ -2783,8 +2725,7 @@ registerForEvent("onDraw", function()
   -- Monowire hand anchor (C2WS-T26): cosmetic only, never touches V's equipment.
   ImGui.Separator()
   local mw = WebSlinger.monowire
-  mw.HandAnchor = ImGui.Checkbox("Monowire: swing line starts at V's hand", mw.HandAnchor)
-  ImGui.Text("Hand anchor source: " .. tostring(mw.source))
+  ImGui.Text("Monowire: swing line starts at V's hand, source: " .. tostring(mw.source))
 
   ImGui.Separator()
   if ImGui.Button("Send Peter Parker intro text") then
