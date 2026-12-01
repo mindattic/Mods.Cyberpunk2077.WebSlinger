@@ -12,6 +12,9 @@
 -- speed FOV), the drawn cable (C2WS-T25, T26) and the Peter Parker intro text (C2WS-T17). See
 -- docs/DESIGN.md in the repo root for the states, the raycast API notes, and the design decisions.
 
+-- C2WS-T83: the one reader of the game's move axes and Jump.
+local Input = require("modules/Input")
+
 -- Traversal states (C2WS-T5). Every mechanic reads and changes the current state only through
 -- WebSlinger.state and WebSlinger.SetState; never assign WebSlinger.state directly.
 local States = {
@@ -195,8 +198,6 @@ local WebSlinger = {
   climbing = {
     pos = nil,          -- Vector4 V's feet position while climbing
     normal = nil,       -- Vector4 flat unit wall normal, pointing out of the wall
-    moveX = 0.0,        -- latest MoveX axis (strafe, -1..1), from PlayerPuppet:OnAction
-    moveY = 0.0,        -- latest MoveY axis (up/down, -1..1)
     jumpQueued = false, -- Jump pressed while CLIMBING; consumed by the next climb tick
     startZ = 0.0,       -- feet height on entering CLIMBING, for the "climbed" readout
     invulnerable = false,  -- true while WebSlinger holds the god-mode flag (see docs/DESIGN.md)
@@ -1369,7 +1370,7 @@ function WebSlinger.UpdateWallHangPhysics(deltaTime)
   -- Speed drop-off: holding back sheds run speed; the check also uses V's measured speed (from
   -- position deltas, after a short grace so the smoothed estimate can catch up with the entry
   -- speed), so a run stalled by geometry or a velocity write the engine ignores ends too.
-  if WebSlinger.climbing.moveY <= -cfg.BrakeInputThreshold then
+  if Input.moveY <= -cfg.BrakeInputThreshold then
     r.speed = math.max(0.0, r.speed - cfg.BrakeDecel * deltaTime)
   end
   local speed = r.speed
@@ -1551,29 +1552,18 @@ StateHooks[States.WALLRUNNING].onExit = function()
   r.normal, r.dir, r.pos, r.endReason, r.endCarry = nil, nil, nil, nil, nil
 end
 
--- The manual trigger listens to the game's own Jump action, so it uses whatever the player has
--- bound to jump. Registered in onInit; only queues, the onUpdate tick does the work.
-local function observeWallRunJump()
-  Observe("PlayerPuppet", "OnAction", function(_, action)
-    -- Check for a Jump press before the state gate below (not after): this action fires on every
-    -- bound input, not just Jump, and the C2WS-T27 diagnostic print only fires on a real Jump
-    -- BUTTON_PRESSED, confirming this hook sees the press at all regardless of state.
-    local ok, isJump = pcall(function()
-      return Game.NameToString(ListenerAction.GetName(action)) == "Jump"
-        and ListenerAction.GetType(action).value == "BUTTON_PRESSED"
-    end)
-    if not ok or not isJump then return end
-
-    -- NONE: manual wall-run trigger. WALLRUNNING: wall-jump off the run (C2WS-T11).
-    -- SLINGING: a tap always lets go of the web (C2WS-T30).
-    if WebSlinger.state ~= States.NONE and WebSlinger.state ~= States.WALLRUNNING
-      and WebSlinger.state ~= States.SLINGING then
-      print(string.format("[WebSlinger] jump observed but ignored (state=%s)", WebSlinger.state))
-      return
-    end
+-- One Jump press (C2WS-T83, read once by modules/Input.lua) goes to the queue of the state V is in
+-- when she presses it: CLIMBING's own queue (the climb tick wall-jumps), every other state's to
+-- run.jumpQueued (NONE: manual wall-run, latch or web; WALLRUNNING: wall-jump off the run, C2WS-T11;
+-- SLINGING: a tap always lets go of the web, C2WS-T30). Only queues; the onUpdate tick does the
+-- work. The C2WS-T27 diagnostic print confirms each press was seen, whatever the state.
+local function routeJumpPress()
+  if WebSlinger.state == States.CLIMBING then
+    WebSlinger.climbing.jumpQueued = true
+  else
     WebSlinger.run.jumpQueued = true
-    print(string.format("[WebSlinger] jump observed, queued (state=%s)", WebSlinger.state))
-  end)
+  end
+  print(string.format("[WebSlinger] jump observed, queued (state=%s)", WebSlinger.state))
 end
 
 --- Tap-to-shoot web (C2WS-T22, direct aim since C2WS-T30): called when jump is tapped in NONE and
@@ -1797,7 +1787,7 @@ StateHooks[States.SLINGING].onExit = function()
 end
 
 -- No dedicated swing bind (C2WS-T30): shooting and letting go of the web both use the game's own
--- Jump action, observed in observeWallRunJump, so there is nothing to bind under CET's Bindings tab.
+-- Jump action, read by modules/Input.lua, so there is nothing to bind under CET's Bindings tab.
 
 -- ---------------------------------------------------------------------------------------------
 -- Wall-climb (C2WS-T8), flavoured as a Mantis Blade climb.
@@ -1960,9 +1950,9 @@ function WebSlinger.UpdateClimb(dt)
 
   -- Wall-plane axes: up is world up; right is to V's right while she faces into the wall.
   local rx, ry = -n.y, n.x
-  local my = c.moveY
+  local my = Input.moveY
   local vertical = my * (my > 0 and cfg.speedUp or cfg.speedDown)
-  local lateral = c.moveX * cfg.speedStrafe
+  local lateral = Input.moveX * cfg.speedStrafe
 
   if math.abs(vertical) > 1e-3 or math.abs(lateral) > 1e-3 then
     local target = vec4(c.pos.x + rx * lateral * dt, c.pos.y + ry * lateral * dt, c.pos.z + vertical * dt)
@@ -1997,23 +1987,6 @@ function WebSlinger.UpdateClimb(dt)
 
   placeV(player, c.pos)
   WebSlinger.swing.lastPos = vec4(c.pos.x, c.pos.y, c.pos.z)
-end
-
--- Movement axes and Jump come from the game's own input actions, so climbing uses whatever the
--- player has bound to move/jump (keyboard or gamepad). Registered in onInit.
-local function observeClimbInput()
-  Observe("PlayerPuppet", "OnAction", function(_, action)
-    local c = WebSlinger.climbing
-    local name = Game.NameToString(ListenerAction.GetName(action))
-    if name == "MoveX" then
-      c.moveX = ListenerAction.GetValue(action)
-    elseif name == "MoveY" then
-      c.moveY = ListenerAction.GetValue(action)
-    elseif name == "Jump" and WebSlinger.state == States.CLIMBING then
-      local ok, kind = pcall(function() return ListenerAction.GetType(action).value end)
-      if ok and kind == "BUTTON_PRESSED" then c.jumpQueued = true end
-    end
-  end)
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -2493,8 +2466,8 @@ registerForEvent("onOverlayClose", function() WebSlinger.overlayOpen = false end
 
 registerForEvent("onInit", function()
   print("[WebSlinger] loaded (web-sling, wall-run, wall-jump and climb on Jump)")
-  observeClimbInput()
-  observeWallRunJump()
+  Input.onJumpPressed = routeJumpPress
+  Input.Install()
 end)
 
 -- Mod reload / game exit: undo what this instance holds on the engine side, since a reloaded
@@ -2633,7 +2606,7 @@ registerForEvent("onDraw", function()
   local c, cc = WebSlinger.climbing, WebSlinger.climb
   if WebSlinger.state == States.CLIMBING and c.pos ~= nil then
     ImGui.Text(string.format("Climb: %.1f m above entry   Move (%.2f, %.2f)   No fall damage: %s",
-      c.pos.z - c.startZ, c.moveX, c.moveY, tostring(c.invulnerable)))
+      c.pos.z - c.startZ, Input.moveX, Input.moveY, tostring(c.invulnerable)))
   end
   ImGui.Text("Last climb exit: " .. tostring(c.lastExit))
   cc.speedUp = ImGui.SliderFloat("Climb speed up", cc.speedUp, 0.5, 10.0)

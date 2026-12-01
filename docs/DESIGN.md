@@ -354,7 +354,7 @@ swing into it would. Not yet verified in-game: from a standing or running start 
 equipped and no swing active, face a wall head-on, press jump, and confirm V enters `CLIMBING`.
 
 **C2WS-T27 (instrumented, unconfirmed):** Ryan reported this did not work at all in-game. A static
-read of the whole jump-dispatch chain (`observeWallRunJump` -> `updateWallRun` ->
+read of the whole jump-dispatch chain (the Jump listener, `observeWallRunJump` then and `modules/Input.lua` -> `routeJumpPress` since C2WS-T83, -> `updateWallRun` ->
 `TryManualWallRun` -> `TryManualWallLatch` -> `TryJumpSling`) found no logic bug:
 
 - The ticket's lead suspect -- `TryManualWallRun`'s forward-diagonal probe directions
@@ -371,7 +371,7 @@ read of the whole jump-dispatch chain (`observeWallRunJump` -> `updateWallRun` -
   stickDistance` = 2.0 + 0.45 + 1.0 = 3.45 m into the wall, comfortably past `ManualLatchDistance`
   (1.5 m), so a latch found by `TryManualWallLatch` should not then fail that re-probe and bounce
   back to `NONE`.
-- `observeWallRunJump` and `TriggerWallLatch` have no equipment or other hidden gate.
+- The Jump listener and `TriggerWallLatch` have no equipment or other hidden gate.
 
 None of this rules out a non-code cause (the mod's `enabled` checkbox not persisting across
 sessions per the README is the standing suspect, since nothing in the T21-T23 chain has been run
@@ -538,8 +538,8 @@ side, press jump, and confirm the same run starts; (3) whether `SetLinearVelocit
 
 ## Wall-jump (C2WS-T11)
 
-`WebSlinger.WallJump()` runs on the game's own Jump action (same `PlayerPuppet:OnAction` observers
-as the climb and the manual wall-run trigger) while `CLIMBING` or `WALLRUNNING`. It exits that
+`WebSlinger.WallJump()` runs on the game's own Jump action (the one `PlayerPuppet:OnAction` listener in
+`modules/Input.lua`, C2WS-T83, shared with the climb and the manual wall-run trigger) while `CLIMBING` or `WALLRUNNING`. It exits that
 state and launches V with `wallNormal * OutwardForce + Vector4(0, 0, UpwardForce, 0)` (6 and 7 m/s);
 off a wall-run the run's along-wall speed (`dir * speed * RunCarry`, `RunCarry` 1.0) is added, so
 the jump keeps the run's momentum. The flight is the web-sling momentum carry (teleport-driven,
