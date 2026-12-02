@@ -39,6 +39,10 @@ fields.wallrun = {
   ManualMaxFacingDot = 0.8,     -- |aim heading . wallNormal| above this = wall ahead, not to the side
   ManualLatchDistance = 1.5,    -- jump-key head-on probe reach straight ahead of V (C2WS-T21)
   UseLocomotionVelocity = true, -- false = drive V by teleport each tick instead of SetLinearVelocity
+  AirborneLatchWindow = 0.6,    -- seconds a declined jump press keeps retrying the head-on latch
+                                -- probe while V is airborne, so a running jump started beyond
+                                -- ManualLatchDistance still catches the wall once close enough
+                                -- mid-flight instead of only at the instant of the press (C2WS-T27)
 }
 
 -- Live wall-run state. Written by InitiateWallRun, UpdateWallHangPhysics and the WALLRUNNING hooks.
@@ -55,6 +59,7 @@ fields.run = {
   endReason = nil,      -- set by endWallRun right before leaving WALLRUNNING
   endCarry = nil,
   jumpQueued = false,   -- jump pressed since the last onUpdate tick
+  airborneLatchTime = 0.0,  -- seconds left to keep retrying the head-on latch probe (C2WS-T27)
   lastEntry = "(none yet)",
   lastEnd = "(none yet)",
   count = 0,
@@ -412,6 +417,7 @@ function WallRun.DrawOverlay()
   wr.BrakeDecel = ImGui.SliderFloat("Wall-run brake decel", wr.BrakeDecel, 0.0, 40.0)
   wr.ManualTriggerDistance = ImGui.SliderFloat("Wall-run jump reach", wr.ManualTriggerDistance, 0.5, 4.0)
   wr.ManualLatchDistance = ImGui.SliderFloat("Wall-latch jump reach", wr.ManualLatchDistance, 0.5, 2.0)
+  wr.AirborneLatchWindow = ImGui.SliderFloat("Wall-latch airborne retry window", wr.AirborneLatchWindow, 0.0, 2.0)
   wr.CameraTiltTime = ImGui.SliderFloat("Wall-run tilt ease time", wr.CameraTiltTime, 0.0, 1.0)
 end
 

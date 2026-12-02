@@ -89,7 +89,23 @@ local function updateWallRun(dt)
     print("[WebSlinger] jump dispatch: NONE, trying wall-run then wall-latch then jump-sling")
     if not WebSlinger.TryManualWallRun() and not WebSlinger.TryManualWallLatch()
       and not WebSlinger.TryJumpSling() then
-      print("[WebSlinger] jump dispatch: all three probes declined, press falls through to the game's own jump")
+      -- C2WS-T27: the probes above only fire at the instant of the press, within
+      -- ManualLatchDistance -- a running jump started further out from the wall never catches
+      -- it that way. Keep retrying the head-on probe (fresh position/heading each tick, same as
+      -- a jump press) for AirborneLatchWindow seconds while V is actually airborne, so she still
+      -- latches once the jump's own arc carries her close enough.
+      r.airborneLatchTime = WebSlinger.wallrun.AirborneLatchWindow
+      print(string.format(
+        "[WebSlinger] jump dispatch: all three probes declined, press falls through to the game's own jump (retrying wall-latch for %.2f s while airborne)",
+        r.airborneLatchTime))
+    end
+  elseif r.airborneLatchTime > 0 and WebSlinger.state == States.NONE then
+    local player = Game.GetPlayer()
+    local grounded = player == nil or Raycast.IsGrounded(player:GetWorldPosition())
+    if grounded or WebSlinger.TryManualWallLatch() then
+      r.airborneLatchTime = 0.0
+    else
+      r.airborneLatchTime = r.airborneLatchTime - dt
     end
   end
 end
@@ -137,6 +153,7 @@ registerForEvent("onUpdate", function(deltaTime)
     if WebSlinger.state == States.CLIMBING then Climb.Exit("mod disabled", nil) end
     if WebSlinger.state == States.WALLRUNNING then WebSlinger.EndWallRun("mod disabled", false) end
     WebSlinger.run.jumpQueued = false
+    WebSlinger.run.airborneLatchTime = 0.0
     WebSlinger.swing.carry = false
     WebSlinger.swing.lastPos = nil
     WebSlinger.wj.flying, WebSlinger.wj.landedAt, WebSlinger.wj.landedFacing = false, nil, false
