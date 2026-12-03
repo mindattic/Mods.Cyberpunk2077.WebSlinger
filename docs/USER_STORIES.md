@@ -60,7 +60,7 @@ _Nothing recorded yet._
 | C2WS-T24 | 2026-11-01 | chore | closed | Rebuild dist zip with T21-T23 jump-to-climb/wall-run/sling/boost-leap chain | c63a36c |
 | C2WS-T25 | 2026-11-01 | feature | closed | Make the swing's hand-to-anchor rope line actually visible and cable-like in play | 328faf7 |
 | C2WS-T26 | 2026-11-01 | feature | closed | Visual Monowire deploy on V's hand during a swing (cosmetic only, research RED4ext-free feasibility first) | 9dd04f7 |
-| C2WS-T27 | 2026-11-01 | fix | open | Jump-into-wall head-on latch (C2WS-T21) reported not working in-game at all | — |
+| C2WS-T27 | 2026-11-01 | fix | closed | Jump-into-wall head-on latch (C2WS-T21) reported not working in-game at all | 18138b8 |
 | C2WS-T28 | 2026-11-01 | chore | closed | Rebuild dist zip with T25-T27 visible rope line, Monowire hand anchor, latch diagnostics | 1f82054 |
 | C2WS-T29 | 2026-11-01 | fix | closed | Hide the swing cable's near end: push its start point low/center instead of lower-right in view | 80bd06f |
 | C2WS-T30 | 2026-11-01 | feature | closed | Direct-aim web attach, propel-then-elastic physics, tap-only shoot/break controls | 76d79f4 |
@@ -86,7 +86,7 @@ _Nothing recorded yet._
 | C2WS-T50 | 2026-11-17 | docs | closed | Update USER_STORIES.md | — |
 | C2WS-T51 | 2026-11-24 | fix | wont-do | Hunt the whole repo for real bugs with no time limit and fix every confirmed one | portfolio reset: open-ended bughunt loop; real bugs get their own fix tickets |
 | C2WS-T52 | 2026-11-27 | feature | open | Wall traversal works as the docs describe: jumping head-on into a wall latches V on and starts climbing | — |
-| C2WS-T53 | 2026-11-27 | feature | open | Jumping head-on into a wall latches V on and enters CLIMBING | — |
+| C2WS-T53 | 2026-11-27 | feature | closed | Jumping head-on into a wall latches V on and enters CLIMBING | children done |
 | C2WS-T54 | 2026-11-27 | feature | open | Nexus page text, images, publish pipeline and the uploaded file | — |
 | C2WS-T55 | 2026-11-27 | feature | open | Page text, README status and page images for the Nexus upload | — |
 | C2WS-T56 | 2026-11-27 | feature | open | nexus.json, the auto-publish workflow and the live upload | — |
@@ -122,3 +122,6 @@ _Nothing recorded yet._
 | C2WS-T86 | 2026-12-01 | feature | open | Membrane of F5.1: the page text and the logo, header and screenshot list meet in one upload-ready page the owner can create from | — |
 | C2WS-T87 | 2026-12-01 | feature | open | Membrane of F7.1: web zip, dive into swing, web wings and corner whip share one Jump dispatch, the post-release carry and the settings window, proven in one recorded run of all four | — |
 | C2WS-T88 | 2026-12-01 | feature | open | Membrane of E7: the four moves (joined by C2WS-T87) and the 2.0 docs and package meet in the zip the owner signs off; the 2.0.0 release requires it | — |
+| C2WS-T89 | 2026-12-03 | chore | open | Commit the rebuilt dist/WebSlinger-1.0.0.zip (tracked release artifact), the regenerated CODE_LEDGER and USER_STORIES (MAT-T541) | — |
+| C2WS-T90 | 2026-12-03 | chore | open | Where a non-epic ticket filed without a parent is seated and flagged, so none enters the plan unseated; move its children to where they really belong | — |
+| C2WS-T91 | 2026-12-03 | chore | open | Where a non-epic ticket filed without a parent is seated and flagged, so none enters the plan unseated; move its children to where they really belong | — |
