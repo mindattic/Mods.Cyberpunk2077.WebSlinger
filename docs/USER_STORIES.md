@@ -122,6 +122,6 @@ _Nothing recorded yet._
 | C2WS-T86 | 2026-12-01 | feature | open | Membrane of F5.1: the page text and the logo, header and screenshot list meet in one upload-ready page the owner can create from | — |
 | C2WS-T87 | 2026-12-01 | feature | open | Membrane of F7.1: web zip, dive into swing, web wings and corner whip share one Jump dispatch, the post-release carry and the settings window, proven in one recorded run of all four | — |
 | C2WS-T88 | 2026-12-01 | feature | open | Membrane of E7: the four moves (joined by C2WS-T87) and the 2.0 docs and package meet in the zip the owner signs off; the 2.0.0 release requires it | — |
-| C2WS-T89 | 2026-12-03 | chore | open | Commit the rebuilt dist/WebSlinger-1.0.0.zip (tracked release artifact), the regenerated CODE_LEDGER and USER_STORIES (MAT-T541) | — |
+| C2WS-T89 | 2026-12-03 | chore | closed | Commit the rebuilt dist/WebSlinger-1.0.0.zip (tracked release artifact), the regenerated CODE_LEDGER and USER_STORIES (MAT-T541) | be25183 |
 | C2WS-T90 | 2026-12-03 | chore | open | Where a non-epic ticket filed without a parent is seated and flagged, so none enters the plan unseated; move its children to where they really belong | — |
-| C2WS-T91 | 2026-12-03 | chore | open | Where a non-epic ticket filed without a parent is seated and flagged, so none enters the plan unseated; move its children to where they really belong | — |
+| C2WS-T91 | 2026-12-03 | chore | closed | Where a non-epic ticket filed without a parent is seated and flagged, so none enters the plan unseated; move its children to where they really belong | children done |
